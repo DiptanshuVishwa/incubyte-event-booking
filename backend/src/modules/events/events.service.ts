@@ -165,6 +165,17 @@ async function runWithUniqueEventCodeConflict<T>(
   }
 }
 
+async function lockEventRow(
+  tx: Prisma.TransactionClient,
+  id: string
+): Promise<void> {
+  // Acquire a row-level lock before reading capacity/seats so concurrent
+  // booking and admin capacity-update transactions serialize cleanly.
+  await tx.$queryRaw`
+    SELECT "id" FROM "Event" WHERE "id" = ${id}::uuid FOR UPDATE
+  `;
+}
+
 export async function updateEvent(
   id: string,
   input: UpdateEventInput
@@ -173,11 +184,7 @@ export async function updateEvent(
 
   return runWithUniqueEventCodeConflict(async () => {
     const updated = await prisma.$transaction(async (tx) => {
-      // Acquire a row-level lock before reading capacity/seats so concurrent
-      // booking and admin capacity-update transactions serialize cleanly.
-      await tx.$queryRaw`
-        SELECT "id" FROM "Event" WHERE "id" = ${id}::uuid FOR UPDATE
-      `;
+      await lockEventRow(tx, id);
 
       const existing = await tx.event.findUnique({ where: { id } });
       if (!existing) {
@@ -308,9 +315,7 @@ export async function addEventSeats(
   const prisma = getPrismaClient();
 
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`
-      SELECT "id" FROM "Event" WHERE "id" = ${id}::uuid FOR UPDATE
-    `;
+    await lockEventRow(tx, id);
 
     const existing = await tx.event.findUnique({
       where: { id },

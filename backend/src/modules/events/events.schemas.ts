@@ -87,10 +87,16 @@ export const eventPriceSchema = z
     return parsed;
   });
 
-export const eventCapacitySchema = z
-  .number({ error: "totalCapacity must be a positive integer" })
-  .int("totalCapacity must be an integer")
-  .positive("totalCapacity must be greater than 0");
+export const MAX_PG_INT = 2_147_483_647;
+
+export const positivePgIntSchema = (fieldLabel: string) =>
+  z
+    .number({ error: `${fieldLabel} must be a positive integer` })
+    .int(`${fieldLabel} must be an integer`)
+    .positive(`${fieldLabel} must be greater than 0`)
+    .max(MAX_PG_INT, `${fieldLabel} must not exceed ${MAX_PG_INT}`);
+
+export const eventCapacitySchema = positivePgIntSchema("totalCapacity");
 
 export const eventIdParamSchema = z.object({
   id: z.uuid("Invalid event id"),
@@ -240,14 +246,8 @@ export const searchEventsQuerySchema = listEventsQuerySchema
     }
   });
 
-export const MAX_PG_INT = 2_147_483_647;
-
 export const addSeatsSchema = z.object({
-  seats: z
-    .number({ error: "seats must be a positive integer" })
-    .int("seats must be an integer")
-    .positive("seats must be greater than 0")
-    .max(MAX_PG_INT, `seats must not exceed ${MAX_PG_INT}`),
+  seats: positivePgIntSchema("seats"),
 });
 
 export type CreateEventInput = z.infer<typeof createEventSchema>;
