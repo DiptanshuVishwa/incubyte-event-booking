@@ -8,6 +8,7 @@ import {
 } from "./events.schemas.js";
 import {
   createEvent,
+  deleteEvent,
   listUpcomingEvents,
   searchEvents,
   updateEvent,
@@ -52,4 +53,17 @@ export async function updateEventHandler(
   const event = await updateEvent(id, input);
 
   res.status(200).json({ event });
+}
+
+export async function deleteEventHandler(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const { id } = eventIdParamSchema.parse(req.params);
+  await deleteEvent(id);
+
+  res.status(200).json({
+    id,
+    message: "Event deleted successfully",
+  });
 }

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { authenticate, requireAdmin } from "../../middleware/auth.js";
 import {
   createEventHandler,
+  deleteEventHandler,
   listEventsHandler,
   searchEventsHandler,
   updateEventHandler,
@@ -13,5 +14,6 @@ eventsRouter.post("/", authenticate, requireAdmin, createEventHandler);
 eventsRouter.get("/search", authenticate, searchEventsHandler);
 eventsRouter.get("/", authenticate, listEventsHandler);
 eventsRouter.put("/:id", authenticate, requireAdmin, updateEventHandler);
+eventsRouter.delete("/:id", authenticate, requireAdmin, deleteEventHandler);
 
 export { eventsRouter };

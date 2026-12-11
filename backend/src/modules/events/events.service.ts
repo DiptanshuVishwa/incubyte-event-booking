@@ -254,3 +254,42 @@ export async function createEvent(
     return serializeEvent(created);
   });
 }
+
+export async function deleteEvent(id: string): Promise<void> {
+  const prisma = getPrismaClient();
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const existing = await tx.event.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+
+      if (!existing) {
+        throw new NotFoundError("Event not found");
+      }
+
+      const bookingCount = await tx.booking.count({
+        where: { eventId: id },
+      });
+
+      if (bookingCount > 0) {
+        throw new ConflictError(
+          "Cannot delete an event that has existing booking records"
+        );
+      }
+
+      await tx.event.delete({ where: { id } });
+    });
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2003"
+    ) {
+      throw new ConflictError(
+        "Cannot delete an event that has existing booking records"
+      );
+    }
+    throw error;
+  }
+}
