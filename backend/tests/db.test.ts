@@ -53,7 +53,7 @@ describe("Environment config and Prisma 7 PostgreSQL connectivity", () => {
     const result = await verifyDatabaseConnection();
 
     expect(result.connected).toBe(true);
-    expect(result.database).toMatch(/_test$/);
+    expect(result.database).toBe("incubyte_booking_test");
 
     const prisma = getPrismaClient();
     const userCount = await prisma.user.count();
@@ -69,17 +69,29 @@ describe("Environment config and Prisma 7 PostgreSQL connectivity", () => {
     expect(result.connected).toBe(true);
   });
 
-  it("refuses destructive test cleanup on non-test databases", () => {
-    expect(() =>
-      assertSafeTestDatabase(
-        "postgresql://postgres:pass@localhost:5434/incubyte_booking?schema=public"
-      )
-    ).toThrow(/Refusing to run destructive test operations/);
-
-    expect(() =>
+  it("permits destructive test cleanup ONLY for exact database name incubyte_booking_test", () => {
+    expect(
       assertSafeTestDatabase(
         "postgresql://postgres:pass@localhost:5434/incubyte_booking_test?schema=public"
       )
-    ).not.toThrow();
+    ).toBe("incubyte_booking_test");
+
+    const rejectedUrls: Array<string | undefined> = [
+      undefined,
+      "",
+      "not-a-valid-url",
+      "postgresql://postgres:pass@localhost:5434",
+      "postgresql://postgres:pass@localhost:5434/",
+      "postgresql://postgres:pass@localhost:5434/incubyte_booking?schema=public",
+      "postgresql://postgres:pass@localhost:5434/incubyte_booking_test2?schema=public",
+      "postgresql://postgres:pass@localhost:5434/another_project_test?schema=public",
+      "postgresql://postgres:pass@localhost:5434/postgres",
+    ];
+
+    for (const url of rejectedUrls) {
+      expect(() => assertSafeTestDatabase(url)).toThrow(
+        /Refusing to run destructive test operations/
+      );
+    }
   });
 });
