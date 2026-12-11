@@ -1,7 +1,9 @@
 import { getPrismaClient } from "../../src/lib/prisma.js";
 
+const ALLOWED_TEST_DATABASE_NAME = "incubyte_booking_test";
+
 export function assertSafeTestDatabase(
-  databaseUrl: string | undefined = process.env.DATABASE_URL
+  databaseUrl: string | undefined
 ): string {
   if (!databaseUrl) {
     throw new Error(
@@ -19,9 +21,9 @@ export function assertSafeTestDatabase(
   }
 
   const databaseName = parsedUrl.pathname.replace(/^\//, "");
-  if (!databaseName.endsWith("_test") || databaseName === "incubyte_booking") {
+  if (databaseName !== ALLOWED_TEST_DATABASE_NAME) {
     throw new Error(
-      `Refusing to run destructive test operations against non-test database "${databaseName}".`
+      `Refusing to run destructive test operations against database "${databaseName}". Only "${ALLOWED_TEST_DATABASE_NAME}" is permitted.`
     );
   }
 
@@ -29,7 +31,7 @@ export function assertSafeTestDatabase(
 }
 
 export async function cleanDatabase(): Promise<void> {
-  assertSafeTestDatabase();
+  assertSafeTestDatabase(process.env.DATABASE_URL);
   const prisma = getPrismaClient();
   await prisma.booking.deleteMany();
   await prisma.event.deleteMany();
