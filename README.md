@@ -41,6 +41,7 @@ incubyte-event-booking/
 │   │   ├── middleware/
 │   │   ├── modules/
 │   │   │   ├── auth/
+│   │   │   ├── bookings/
 │   │   │   ├── events/
 │   │   │   └── users/
 │   │   ├── routes/
@@ -189,11 +190,22 @@ npm run test:watch
   - `tests/events.search.test.ts`: Verifies independent & combined filters (`name`, `venue`, `category`, `dateFrom`, `dateTo`, `minPrice`, `maxPrice`), inclusive price/date boundaries, full-day exclusive upper bound for date-only `dateTo`, `minPrice > maxPrice` rejection, and ascending `dateTime` sorting.
   - `tests/events.update.test.ts`: Verifies ADMIN-only partial/full updates, UUID/`404` handling, case-insensitive duplicate `eventCode` `409` protection, and capacity invariants preserving booked-ticket count.
   - `tests/events.delete.test.ts`: Verifies ADMIN-only deletion when no bookings exist and `409` protection preserving existing `CONFIRMED`/`CANCELLED` booking history.
+- Booking engine, cancellation & seat management (`POST /api/events/:id/book`, `GET /api/bookings/me`, `POST /api/bookings/:id/cancel`, `POST /api/events/:id/add-seats`)
+  - `tests/bookings.create.test.ts`: Verifies `USER`/`ADMIN` booking, `Decimal` price snapshot (`unitPriceAtBooking`, `totalPrice`), past-event/sold-out/boundary checks, historical price preservation, concurrent oversell protection, and concurrent admin capacity-update seat-accounting safety.
+  - `tests/bookings.history.test.ts`: Verifies user-scoped history (`CONFIRMED` and `CANCELLED`), newest-first ordering, embedded event summary, preserved historical prices, and omission of sensitive user fields.
+  - `tests/bookings.cancel.test.ts`: Verifies owner-only cancellation before event start, `CONFIRMED -> CANCELLED` atomic transition, seat restoration, permanent booking retention, concurrent double-cancellation protection, and PostgreSQL transaction rollback consistency.
+  - `tests/events.addSeats.test.ts`: Verifies ADMIN-only seat additions, `totalCapacity`/`seatsAvailable` increments preserving booked tickets, 32-bit PostgreSQL integer overflow bounds, and concurrent `add-seats` + booking consistency.
+
+### Concurrency & Locking Strategy (Phase 3)
+
+- **Ticket booking (`POST /api/events/:id/book`)**: Executes inside `prisma.$transaction` using an atomic conditional `updateMany` (`WHERE id = ? AND dateTime > now AND seatsAvailable >= tickets`) that acquires a PostgreSQL row lock on `Event`, reads the locked `ticketPrice`, and creates the `CONFIRMED` booking in the same transaction.
+- **Concurrent admin capacity updates (`PUT /api/events/:id` & `POST /api/events/:id/add-seats`)**: Both transactions acquire a `SELECT ... FOR UPDATE` row lock on `Event` before reading/updating capacity so concurrent bookings and capacity changes serialize cleanly without lost seat updates.
+- **Booking cancellation (`POST /api/bookings/:id/cancel`)**: Executes inside `prisma.$transaction` using an atomic conditional transition on `Booking` (`WHERE id = ? AND userId = ? AND status = 'CONFIRMED'` -> `'CANCELLED'`) followed by an atomic `increment` on `Event.seatsAvailable` (`WHERE id = ? AND dateTime > now`), preventing double seat restoration and rolling back atomically on failure.
 
 ### TDD Evidence & Commit Workflow
 
 - **Phase 1 execution record**: During initial Phase 1 implementation, each feature followed a local RED-GREEN-REFACTOR run sequence (`tests/db.test.ts` missing module error -> 6 passed; `tests/auth.register.test.ts` 6 x `404` -> 6 passed; `tests/auth.login.test.ts` missing `jwt.ts` -> 4 passed; `tests/auth.middleware.test.ts` missing `auth.ts` -> 8 passed; `tests/admin.seed.test.ts` missing `seedAdmin.ts` -> 5 passed). Note that commits `aa6bcae` through `1abb6ca` combined each increment's tests and implementation into single commits, so those Git commits alone do not separately display test-first ordering.
-- **Test-first commit discipline (Phase 1 corrections & Phase 2)**: Starting with the Phase 1 review corrections and continuing across all five Phase 2 event slices, failing `test(...)` commits are recorded before `feat(...)`/`fix(...)` and `refactor(...)` commits (`035b61d` -> `b075be7`; `2e28c5f` -> `4a1d8e3` -> `91da3c0`; `02ea412` -> `c206c2c`; `2300dc6` -> `e5ed08f`; `5ac0352` -> `db3b7a0` -> `b5374d8`; `e06cf77` -> `59c9d40` -> `cf3b763`; `024ffae` -> `d977b6f`).
+- **Test-first commit discipline (Phase 1 corrections, Phase 2 & Phase 3)**: Starting with the Phase 1 review corrections and continuing across all Phase 2 and Phase 3 slices, failing `test(...)` commits are recorded before `feat(...)`/`fix(...)` and `refactor(...)` commits (`035b61d` -> `b075be7`; `2e28c5f` -> `4a1d8e3` -> `91da3c0`; `02ea412` -> `c206c2c`; `2300dc6` -> `e5ed08f`; `5ac0352` -> `db3b7a0` -> `b5374d8`; `e06cf77` -> `59c9d40` -> `cf3b763`; `024ffae` -> `d977b6f`; `36981fb` -> `d3e20a2`; `d97e477` -> `9e3913c`; `cfb8957` -> `3fe445e`; `b81d7ab` -> `6fbb971`; `2cbd7f9` -> `86a0721` -> `a03a6c5`).
 
 ## My AI Usage
 
