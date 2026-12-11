@@ -1,7 +1,11 @@
 import { Prisma, type Event } from "../../../generated/prisma/client.js";
 import { ConflictError } from "../../lib/errors.js";
 import { getPrismaClient } from "../../lib/prisma.js";
-import type { CreateEventInput, ListEventsQuery } from "./events.schemas.js";
+import type {
+  CreateEventInput,
+  ListEventsQuery,
+  SearchEventsQuery,
+} from "./events.schemas.js";
 
 export interface EventResponse {
   id: string;
@@ -37,6 +41,76 @@ export async function listUpcomingEvents(
   const where: Prisma.EventWhereInput = {
     dateTime: { gte: new Date() },
   };
+  const skip = (query.page - 1) * query.limit;
+
+  const [events, total] = await Promise.all([
+    prisma.event.findMany({
+      where,
+      orderBy: [{ dateTime: "asc" }, { createdAt: "asc" }],
+      skip,
+      take: query.limit,
+    }),
+    prisma.event.count({ where }),
+  ]);
+
+  return {
+    events: events.map(serializeEvent),
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
+    },
+  };
+}
+
+export async function searchEvents(
+  query: SearchEventsQuery
+): Promise<EventListResult> {
+  const prisma = getPrismaClient();
+  const conditions: Prisma.EventWhereInput[] = [
+    { dateTime: { gte: new Date() } },
+  ];
+
+  if (query.name) {
+    conditions.push({
+      name: { contains: query.name, mode: "insensitive" },
+    });
+  }
+  if (query.venue) {
+    conditions.push({
+      venue: { contains: query.venue, mode: "insensitive" },
+    });
+  }
+  if (query.category) {
+    conditions.push({
+      category: { contains: query.category, mode: "insensitive" },
+    });
+  }
+  if (query.dateFrom) {
+    conditions.push({
+      dateTime: { gte: query.dateFrom.date },
+    });
+  }
+  if (query.dateTo) {
+    conditions.push({
+      dateTime: query.dateTo.exclusiveUpperBound
+        ? { lt: query.dateTo.date }
+        : { lte: query.dateTo.date },
+    });
+  }
+  if (query.minPrice) {
+    conditions.push({
+      ticketPrice: { gte: query.minPrice },
+    });
+  }
+  if (query.maxPrice) {
+    conditions.push({
+      ticketPrice: { lte: query.maxPrice },
+    });
+  }
+
+  const where: Prisma.EventWhereInput = { AND: conditions };
   const skip = (query.page - 1) * query.limit;
 
   const [events, total] = await Promise.all([

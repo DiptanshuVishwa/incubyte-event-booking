@@ -117,5 +117,110 @@ export const listEventsQuerySchema = z.object({
     .default(20),
 });
 
+const isoDateOnlySchema = z.iso.date();
+const isoDateTimeWithOffsetSchema = z.iso.datetime({ offset: true });
+
+export interface ParsedDateBoundary {
+  date: Date;
+  exclusiveUpperBound: boolean;
+}
+
+export function parseSearchDateBoundary(
+  value: string,
+  bound: "from" | "to"
+): ParsedDateBoundary | null {
+  const trimmed = value.trim();
+
+  if (isoDateOnlySchema.safeParse(trimmed).success) {
+    const utcMidnight = new Date(`${trimmed}T00:00:00.000Z`);
+    if (bound === "to") {
+      const nextDayMidnight = new Date(
+        Date.UTC(
+          utcMidnight.getUTCFullYear(),
+          utcMidnight.getUTCMonth(),
+          utcMidnight.getUTCDate() + 1
+        )
+      );
+      return { date: nextDayMidnight, exclusiveUpperBound: true };
+    }
+    return { date: utcMidnight, exclusiveUpperBound: false };
+  }
+
+  if (isoDateTimeWithOffsetSchema.safeParse(trimmed).success) {
+    return { date: new Date(trimmed), exclusiveUpperBound: false };
+  }
+
+  return null;
+}
+
+const optionalSearchTextSchema = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value && value.length > 0 ? value : undefined));
+
+const optionalSearchPriceSchema = (field: string) =>
+  z
+    .string()
+    .optional()
+    .transform((value, ctx) => {
+      if (value === undefined) {
+        return undefined;
+      }
+      const parsed = parseDecimalPrice(value);
+      if (!parsed) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${field} must be a non-negative decimal with up to 2 decimal places`,
+        });
+        return z.NEVER;
+      }
+      return parsed;
+    });
+
+const optionalSearchDateSchema = (bound: "from" | "to") =>
+  z
+    .string()
+    .optional()
+    .transform((value, ctx) => {
+      if (value === undefined) {
+        return undefined;
+      }
+      const parsed = parseSearchDateBoundary(value, bound);
+      if (!parsed) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Invalid ${bound === "from" ? "dateFrom" : "dateTo"} format`,
+        });
+        return z.NEVER;
+      }
+      return parsed;
+    });
+
+export const searchEventsQuerySchema = listEventsQuerySchema
+  .extend({
+    name: optionalSearchTextSchema,
+    venue: optionalSearchTextSchema,
+    category: optionalSearchTextSchema,
+    dateFrom: optionalSearchDateSchema("from"),
+    dateTo: optionalSearchDateSchema("to"),
+    minPrice: optionalSearchPriceSchema("minPrice"),
+    maxPrice: optionalSearchPriceSchema("maxPrice"),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.minPrice &&
+      data.maxPrice &&
+      data.minPrice.greaterThan(data.maxPrice)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["minPrice"],
+        message: "minPrice cannot be greater than maxPrice",
+      });
+    }
+  });
+
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 export type ListEventsQuery = z.infer<typeof listEventsQuerySchema>;
+export type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;
