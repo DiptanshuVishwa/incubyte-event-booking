@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import AdminDashboardPage from "../AdminDashboardPage";
@@ -171,9 +171,15 @@ describe("AdminDashboardPage", () => {
     renderPage();
     await screen.findByText("Midnight Bass");
 
-    await userEvent.click(screen.getByRole("button", { name: /add seats/i }));
+    await userEvent.click(
+      screen.getAllByRole("button", { name: /add seats/i })[0]
+    );
     await fill(/^seats/, "50");
-    await userEvent.click(screen.getByRole("button", { name: /add seats/i }));
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: /add seats/i,
+      })
+    );
 
     await waitFor(() => expect(eventsApi.addSeats).toHaveBeenCalledWith("evt-1", 50));
     await waitFor(() => expect(eventsApi.list).toHaveBeenCalledTimes(2));

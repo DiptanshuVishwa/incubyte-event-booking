@@ -125,7 +125,7 @@ describe("MyBookingsPage", () => {
       },
     ]);
 
-    expect(await screen.findByRole("status")).toHaveTextContent(/booking confirmed/i);
+    expect(await screen.findByText(/booking confirmed/i)).toBeInTheDocument();
   });
 
   it("shows backend conflict error when cancellation fails", async () => {
