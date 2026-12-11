@@ -1,16 +1,19 @@
-import { z } from "zod";
+import { z, type ZodType } from "zod";
 
 const JWT_EXPIRES_IN_PATTERN = /^\d+(ms|s|m|h|d|w|y)?$/i;
 
-const envSchema = z.object({
-  NODE_ENV: z
-    .enum(["development", "test", "production"])
-    .default("development"),
-  PORT: z.coerce.number().int().positive().default(5000),
+const databaseEnvSchema = z.object({
   DATABASE_URL: z
     .string({ error: "DATABASE_URL is required" })
     .trim()
     .min(1, "DATABASE_URL is required"),
+});
+
+const envSchema = databaseEnvSchema.extend({
+  NODE_ENV: z
+    .enum(["development", "test", "production"])
+    .default("development"),
+  PORT: z.coerce.number().int().positive().default(5000),
   JWT_SECRET: z
     .string({ error: "JWT_SECRET is required" })
     .trim()
@@ -25,10 +28,14 @@ const envSchema = z.object({
     .default("1h"),
 });
 
+export type DatabaseEnvConfig = z.infer<typeof databaseEnvSchema>;
 export type EnvConfig = z.infer<typeof envSchema>;
 
-export function parseEnv(rawEnv: Record<string, string | undefined>): EnvConfig {
-  const result = envSchema.safeParse(rawEnv);
+function parseWithSchema<T>(
+  schema: ZodType<T>,
+  rawEnv: Record<string, string | undefined>
+): T {
+  const result = schema.safeParse(rawEnv);
 
   if (!result.success) {
     const details = result.error.issues
@@ -38,6 +45,20 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): EnvConfig 
   }
 
   return result.data;
+}
+
+export function parseDatabaseEnv(
+  rawEnv: Record<string, string | undefined>
+): DatabaseEnvConfig {
+  return parseWithSchema(databaseEnvSchema, rawEnv);
+}
+
+export function getDatabaseEnv(): DatabaseEnvConfig {
+  return parseDatabaseEnv(process.env);
+}
+
+export function parseEnv(rawEnv: Record<string, string | undefined>): EnvConfig {
+  return parseWithSchema(envSchema, rawEnv);
 }
 
 export function getEnv(): EnvConfig {

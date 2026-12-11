@@ -1,13 +1,13 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { PrismaClient } from "../../generated/prisma/client.js";
-import { getEnv } from "../config/env.js";
+import { getDatabaseEnv } from "../config/env.js";
 
 let prismaClient: PrismaClient | null = null;
 let pgPool: pg.Pool | null = null;
 
 function createPrismaClient(): PrismaClient {
-  const { DATABASE_URL } = getEnv();
+  const { DATABASE_URL } = getDatabaseEnv();
   pgPool = new pg.Pool({ connectionString: DATABASE_URL });
   const adapter = new PrismaPg(pgPool);
   return new PrismaClient({ adapter });
