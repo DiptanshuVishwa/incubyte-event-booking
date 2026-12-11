@@ -1,14 +1,17 @@
+import express, { type Express } from "express";
+import { errorHandler } from "./middleware/errorHandler.js";
+import { apiRouter } from "./routes/index.js";
 
-import express from "express";
+export function createApp(): Express {
+  const app = express();
 
-const app = express();
+  app.use(express.json());
+  app.use("/api", apiRouter);
+  app.use(errorHandler);
 
-app.use(express.json());
+  return app;
+}
 
-app.get("/api/health", (_req, res) => {
-  res.status(200).json({
-    status: "ok",
-  });
-});
+const app = createApp();
 
 export { app };
