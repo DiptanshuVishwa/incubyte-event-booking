@@ -9,6 +9,7 @@ import {
   NotFoundError,
 } from "../../lib/errors.js";
 import { getPrismaClient } from "../../lib/prisma.js";
+import { lockEventRow } from "../events/events.service.js";
 
 export interface BookingResponse {
   id: string;
@@ -82,10 +83,11 @@ export async function bookTickets(
   const prisma = getPrismaClient();
 
   const created = await prisma.$transaction(async (tx) => {
+    // Acquire Event row lock first so eligibility uses a post-lock timestamp.
+    await lockEventRow(tx, eventId);
     const now = new Date();
 
-    // Conditional atomic decrement acquires a row-level lock on Event in PostgreSQL
-    // and prevents overselling across concurrent transactions.
+    // Conditional atomic decrement prevents overselling across concurrent transactions.
     const updated = await tx.event.updateMany({
       where: {
         id: eventId,
@@ -174,14 +176,13 @@ export async function cancelBooking(
   const prisma = getPrismaClient();
 
   const cancelled = await prisma.$transaction(async (tx) => {
-    const now = new Date();
-
     const existing = await tx.booking.findUnique({
       where: { id: bookingId },
-      include: {
-        event: {
-          select: { id: true, dateTime: true },
-        },
+      select: {
+        id: true,
+        userId: true,
+        eventId: true,
+        tickets: true,
       },
     });
 
@@ -193,7 +194,17 @@ export async function cancelBooking(
       throw new ForbiddenError("You are not authorized to cancel this booking");
     }
 
-    if (existing.event.dateTime <= now) {
+    // Lock the Event row before evaluating event start time with a fresh timestamp
+    // so waiting for the lock cannot bypass the start-time cutoff.
+    await lockEventRow(tx, existing.eventId);
+    const now = new Date();
+
+    const event = await tx.event.findUniqueOrThrow({
+      where: { id: existing.eventId },
+      select: { dateTime: true },
+    });
+
+    if (event.dateTime <= now) {
       throw new ConflictError(
         "Cannot cancel booking for an event that has already started"
       );

@@ -165,7 +165,7 @@ async function runWithUniqueEventCodeConflict<T>(
   }
 }
 
-async function lockEventRow(
+export async function lockEventRow(
   tx: Prisma.TransactionClient,
   id: string
 ): Promise<void> {
