@@ -4,6 +4,7 @@ import {
   createEventHandler,
   listEventsHandler,
   searchEventsHandler,
+  updateEventHandler,
 } from "./events.controller.js";
 
 const eventsRouter = Router();
@@ -11,5 +12,6 @@ const eventsRouter = Router();
 eventsRouter.post("/", authenticate, requireAdmin, createEventHandler);
 eventsRouter.get("/search", authenticate, searchEventsHandler);
 eventsRouter.get("/", authenticate, listEventsHandler);
+eventsRouter.put("/:id", authenticate, requireAdmin, updateEventHandler);
 
 export { eventsRouter };

@@ -1,13 +1,16 @@
 import type { Request, Response } from "express";
 import {
   createEventSchema,
+  eventIdParamSchema,
   listEventsQuerySchema,
   searchEventsQuerySchema,
+  updateEventSchema,
 } from "./events.schemas.js";
 import {
   createEvent,
   listUpcomingEvents,
   searchEvents,
+  updateEvent,
 } from "./events.service.js";
 
 export async function createEventHandler(
@@ -38,4 +41,15 @@ export async function searchEventsHandler(
   const result = await searchEvents(query);
 
   res.status(200).json(result);
+}
+
+export async function updateEventHandler(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const { id } = eventIdParamSchema.parse(req.params);
+  const input = updateEventSchema.parse(req.body);
+  const event = await updateEvent(id, input);
+
+  res.status(200).json({ event });
 }

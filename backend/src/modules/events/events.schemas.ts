@@ -92,16 +92,35 @@ export const eventCapacitySchema = z
   .int("totalCapacity must be an integer")
   .positive("totalCapacity must be greater than 0");
 
-export const createEventSchema = z.object({
+export const eventIdParamSchema = z.object({
+  id: z.uuid("Invalid event id"),
+});
+
+const eventBaseFields = {
   eventCode: eventCodeSchema,
   name: nonEmptyTextSchema("name", 150),
   venue: nonEmptyTextSchema("venue", 200),
   category: nonEmptyTextSchema("category", 80),
   dateTime: eventDateTimeSchema,
-  timezone: eventTimezoneSchema.default("Asia/Kolkata"),
   ticketPrice: eventPriceSchema,
   totalCapacity: eventCapacitySchema,
+};
+
+export const createEventSchema = z.object({
+  ...eventBaseFields,
+  timezone: eventTimezoneSchema.default("Asia/Kolkata"),
 });
+
+export const updateEventSchema = z
+  .object({
+    ...eventBaseFields,
+    timezone: eventTimezoneSchema,
+  })
+  .partial()
+  .refine(
+    (data) => Object.values(data).some((value) => value !== undefined),
+    "At least one field must be provided for update"
+  );
 
 export const listEventsQuerySchema = z.object({
   page: z.coerce
@@ -222,5 +241,6 @@ export const searchEventsQuerySchema = listEventsQuerySchema
   });
 
 export type CreateEventInput = z.infer<typeof createEventSchema>;
+export type UpdateEventInput = z.infer<typeof updateEventSchema>;
 export type ListEventsQuery = z.infer<typeof listEventsQuerySchema>;
 export type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;

@@ -1,10 +1,15 @@
 import { Prisma, type Event } from "../../../generated/prisma/client.js";
-import { ConflictError } from "../../lib/errors.js";
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from "../../lib/errors.js";
 import { getPrismaClient } from "../../lib/prisma.js";
 import type {
   CreateEventInput,
   ListEventsQuery,
   SearchEventsQuery,
+  UpdateEventInput,
 } from "./events.schemas.js";
 
 export interface EventResponse {
@@ -118,6 +123,74 @@ export async function searchEvents(
     page: query.page,
     limit: query.limit,
   });
+}
+
+export async function updateEvent(
+  id: string,
+  input: UpdateEventInput
+): Promise<EventResponse> {
+  const prisma = getPrismaClient();
+
+  try {
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.event.findUnique({ where: { id } });
+      if (!existing) {
+        throw new NotFoundError("Event not found");
+      }
+
+      if (input.eventCode !== undefined) {
+        const duplicate = await tx.event.findFirst({
+          where: {
+            id: { not: id },
+            eventCode: {
+              equals: input.eventCode,
+              mode: "insensitive",
+            },
+          },
+          select: { id: true },
+        });
+        if (duplicate) {
+          throw new ConflictError("An event with this eventCode already exists");
+        }
+      }
+
+      const data: Prisma.EventUpdateInput = {};
+      if (input.eventCode !== undefined) data.eventCode = input.eventCode;
+      if (input.name !== undefined) data.name = input.name;
+      if (input.venue !== undefined) data.venue = input.venue;
+      if (input.category !== undefined) data.category = input.category;
+      if (input.dateTime !== undefined) data.dateTime = input.dateTime;
+      if (input.timezone !== undefined) data.timezone = input.timezone;
+      if (input.ticketPrice !== undefined) data.ticketPrice = input.ticketPrice;
+
+      if (input.totalCapacity !== undefined) {
+        const bookedTickets = existing.totalCapacity - existing.seatsAvailable;
+        const nextSeatsAvailable = input.totalCapacity - bookedTickets;
+        if (nextSeatsAvailable < 0) {
+          throw new ValidationError(
+            `totalCapacity cannot be reduced below already-booked tickets (${bookedTickets})`
+          );
+        }
+        data.totalCapacity = input.totalCapacity;
+        data.seatsAvailable = nextSeatsAvailable;
+      }
+
+      return tx.event.update({
+        where: { id },
+        data,
+      });
+    });
+
+    return serializeEvent(updated);
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      throw new ConflictError("An event with this eventCode already exists");
+    }
+    throw error;
+  }
 }
 
 export function serializeEvent(event: Event): EventResponse {
