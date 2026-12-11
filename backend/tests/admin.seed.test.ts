@@ -126,4 +126,20 @@ describe("Controlled admin provisioning", () => {
     expect(usersResponse.status).toBe(200);
     expect(usersResponse.body.users).toHaveLength(1);
   });
+
+  it("provisions admin without requiring JWT_SECRET in runtime environment", async () => {
+    await disconnectDatabase();
+    const originalJwtSecret = process.env.JWT_SECRET;
+    delete process.env.JWT_SECRET;
+
+    try {
+      const result = await seedAdmin(validAdminEnv);
+      expect(result.created).toBe(true);
+      expect(result.user.role).toBe(UserRole.ADMIN);
+    } finally {
+      if (originalJwtSecret !== undefined) {
+        process.env.JWT_SECRET = originalJwtSecret;
+      }
+    }
+  });
 });
