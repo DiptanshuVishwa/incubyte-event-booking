@@ -41,6 +41,7 @@ incubyte-event-booking/
 │   │   ├── middleware/
 │   │   ├── modules/
 │   │   │   ├── auth/
+│   │   │   ├── events/
 │   │   │   └── users/
 │   │   ├── routes/
 │   │   ├── scripts/
@@ -182,11 +183,17 @@ npm run test:watch
   - Verifies `401` on missing/malformed/invalid/expired tokens, `200` for authenticated access, and `403` when non-admin users access `ADMIN`-only routes.
 - Controlled admin provisioning (`npm run seed:admin`)
   - Verifies environment validation (without requiring `JWT_SECRET`), bcrypt hashing, idempotency, non-promotion safety, and login/admin access.
+- Event management & search (`POST /api/events`, `GET /api/events`, `GET /api/events/search`, `PUT /api/events/:id`, `DELETE /api/events/:id`)
+  - `tests/events.create.test.ts`: Verifies ADMIN-only creation, event code whitespace/case normalization, case-insensitive duplicate `409` rejection, Decimal price & capacity validation, ISO-8601 dateTime & IANA timezone validation (`Asia/Kolkata` default), and `seatsAvailable = totalCapacity`.
+  - `tests/events.list.test.ts`: Verifies authenticated listing for `USER`/`ADMIN`, exclusion of past events, ascending `dateTime` ordering, empty collection handling, and pagination.
+  - `tests/events.search.test.ts`: Verifies independent & combined filters (`name`, `venue`, `category`, `dateFrom`, `dateTo`, `minPrice`, `maxPrice`), inclusive price/date boundaries, full-day exclusive upper bound for date-only `dateTo`, `minPrice > maxPrice` rejection, and ascending `dateTime` sorting.
+  - `tests/events.update.test.ts`: Verifies ADMIN-only partial/full updates, UUID/`404` handling, case-insensitive duplicate `eventCode` `409` protection, and capacity invariants preserving booked-ticket count.
+  - `tests/events.delete.test.ts`: Verifies ADMIN-only deletion when no bookings exist and `409` protection preserving existing `CONFIRMED`/`CANCELLED` booking history.
 
 ### TDD Evidence & Commit Workflow
 
 - **Phase 1 execution record**: During initial Phase 1 implementation, each feature followed a local RED-GREEN-REFACTOR run sequence (`tests/db.test.ts` missing module error -> 6 passed; `tests/auth.register.test.ts` 6 x `404` -> 6 passed; `tests/auth.login.test.ts` missing `jwt.ts` -> 4 passed; `tests/auth.middleware.test.ts` missing `auth.ts` -> 8 passed; `tests/admin.seed.test.ts` missing `seedAdmin.ts` -> 5 passed). Note that commits `aa6bcae` through `1abb6ca` combined each increment's tests and implementation into single commits, so those Git commits alone do not separately display test-first ordering.
-- **Test-first commit discipline (Phase 1 corrections onward)**: Starting with the Phase 1 review corrections, RED and GREEN/REFACTOR steps are committed separately (`035b61d` `test(db)` -> `b075be7` `fix(test)`; `2e28c5f` `test(config)` -> `4a1d8e3` `fix(config)` -> `91da3c0` `refactor(config)`), keeping failing `test(...)` commits distinct from `feat(...)`/`fix(...)` and `refactor(...)` commits.
+- **Test-first commit discipline (Phase 1 corrections & Phase 2)**: Starting with the Phase 1 review corrections and continuing across all five Phase 2 event slices, failing `test(...)` commits are recorded before `feat(...)`/`fix(...)` and `refactor(...)` commits (`035b61d` -> `b075be7`; `2e28c5f` -> `4a1d8e3` -> `91da3c0`; `02ea412` -> `c206c2c`; `2300dc6` -> `e5ed08f`; `5ac0352` -> `db3b7a0` -> `b5374d8`; `e06cf77` -> `59c9d40` -> `cf3b763`; `024ffae` -> `d977b6f`).
 
 ## My AI Usage
 
