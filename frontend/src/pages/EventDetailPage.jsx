@@ -8,6 +8,20 @@ import EventImage from "../components/events/EventImage";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { ErrorState, LoadingSkeleton } from "../components/StateViews";
 
+async function findEventById(id) {
+  let page = 1;
+
+  while (true) {
+    const result = await eventsApi.list({ page, limit: 100 });
+    const found = (result.events || []).find((event) => event.id === id);
+    if (found) return found;
+
+    const totalPages = Number(result.pagination?.totalPages);
+    if (!Number.isFinite(totalPages) || page >= totalPages) return null;
+    page += 1;
+  }
+}
+
 export default function EventDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -28,10 +42,8 @@ export default function EventDetailPage() {
       setIsLoading(true);
       setError("");
       try {
-        // Detail data is fetched through the paginated list endpoint; find the event by id.
-        const result = await eventsApi.list({ page: 1, limit: 100 });
+        const found = await findEventById(id);
         if (cancelled) return;
-        const found = (result.events || []).find((e) => e.id === id);
         if (found) {
           setEvent(found);
         } else {

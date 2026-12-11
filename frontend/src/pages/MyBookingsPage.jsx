@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { CalendarDays, MapPin, Ticket, ArrowRight } from "lucide-react";
 import { bookingsApi } from "../lib/api";
 import { extractErrorMessage } from "../lib/errors";
@@ -8,6 +8,7 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import { EmptyState, ErrorState, LoadingSkeleton } from "../components/StateViews";
 
 export default function MyBookingsPage() {
+  const location = useLocation();
   const [bookings, setBookings] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -16,6 +17,9 @@ export default function MyBookingsPage() {
   const [cancelling, setCancelling] = useState(null);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState("");
+  const [successMsg, setSuccessMsg] = useState(
+    location.state?.bookingSuccess ? "Booking confirmed successfully." : ""
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -44,8 +48,10 @@ export default function MyBookingsPage() {
     if (!cancelling) return;
     setCancelBusy(true);
     setCancelError("");
+    setSuccessMsg("");
     try {
       await bookingsApi.cancel(cancelling.id);
+      setSuccessMsg("Booking cancelled successfully.");
       setReloadKey((k) => k + 1);
     } catch (err) {
       setCancelError(extractErrorMessage(err, "Could not cancel this booking."));
@@ -96,6 +102,14 @@ export default function MyBookingsPage() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
       <h1 className="mb-8 font-display text-4xl font-bold text-ink">My bookings</h1>
+      {successMsg && (
+        <div
+          role="status"
+          className="mb-6 rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-300"
+        >
+          {successMsg}
+        </div>
+      )}
 
       <div className="space-y-5">
         {bookings.map((booking) => (

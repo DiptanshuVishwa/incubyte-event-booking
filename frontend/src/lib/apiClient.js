@@ -7,6 +7,13 @@ const api = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
+let unauthorizedHandler = null;
+let unauthorizedInterceptorId = null;
+
+function isLoginRequest(url) {
+  return typeof url === "string" && url.includes("/auth/login");
+}
+
 export function setAuthToken(token) {
   if (token) {
     api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
@@ -16,9 +23,17 @@ export function setAuthToken(token) {
 }
 
 export function setUnauthorizedHandler(handler) {
-  api.interceptors.response.use(undefined, (error) => {
-    if (error.response?.status === 401 && handler) {
-      handler(error);
+  unauthorizedHandler = handler;
+
+  if (unauthorizedInterceptorId !== null) return;
+
+  unauthorizedInterceptorId = api.interceptors.response.use(undefined, (error) => {
+    if (
+      error.response?.status === 401 &&
+      unauthorizedHandler &&
+      !isLoginRequest(error.config?.url)
+    ) {
+      unauthorizedHandler(error);
     }
     return Promise.reject(error);
   });

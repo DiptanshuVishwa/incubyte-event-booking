@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, Users } from "lucide-react";
 import { eventsApi } from "../lib/api";
 import { extractErrorMessage } from "../lib/errors";
-import { formatPrice, formatEventDateTime, isEventStarted } from "../lib/format";
+import {
+  formatPrice,
+  formatEventDateTime,
+  formatDateTimeInZone,
+  zonedDateTimeToIso,
+  isEventStarted,
+} from "../lib/format";
 import ConfirmDialog from "../components/ConfirmDialog";
 import EventImage from "../components/events/EventImage";
 import { EmptyState, ErrorState, LoadingSkeleton } from "../components/StateViews";
@@ -18,14 +24,14 @@ const EMPTY_FORM = {
   totalCapacity: "",
 };
 
-function toLocalInputValue(isoString) {
-  const d = new Date(isoString);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function toLocalInputValue(isoString, timezone) {
+  return formatDateTimeInZone(isoString, timezone);
 }
 
 export default function AdminDashboardPage() {
   const [events, setEvents] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -52,8 +58,11 @@ export default function AdminDashboardPage() {
       setIsLoading(true);
       setError("");
       try {
-        const result = await eventsApi.list({ page: 1, limit: 100 });
-        if (!cancelled) setEvents(result.events || []);
+        const result = await eventsApi.list({ page, limit: 12 });
+        if (!cancelled) {
+          setEvents(result.events || []);
+          setPagination(result.pagination || null);
+        }
       } catch (err) {
         if (!cancelled) setError(extractErrorMessage(err));
       } finally {
@@ -64,7 +73,7 @@ export default function AdminDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+  }, [page, reloadKey]);
 
   const openCreate = () => {
     setEditingEvent(null);
@@ -80,7 +89,10 @@ export default function AdminDashboardPage() {
       name: event.name,
       venue: event.venue,
       category: event.category,
-      dateTime: toLocalInputValue(event.dateTime),
+      dateTime: toLocalInputValue(
+        event.dateTime,
+        event.timezone || "Asia/Kolkata"
+      ),
       timezone: event.timezone || "Asia/Kolkata",
       ticketPrice: event.ticketPrice,
       totalCapacity: String(event.totalCapacity),
@@ -100,6 +112,10 @@ export default function AdminDashboardPage() {
     }
     const price = Number(form.ticketPrice);
     const capacity = Number(form.totalCapacity);
+    if (form.ticketPrice.trim() === "") {
+      setFormError("Ticket price is required.");
+      return;
+    }
     if (!Number.isFinite(price) || price < 0) {
       setFormError("Ticket price must be a non-negative number.");
       return;
@@ -109,14 +125,11 @@ export default function AdminDashboardPage() {
       return;
     }
 
-    // Send dateTime with a local timezone offset (ISO-8601 with offset as backend requires).
-    const localDate = new Date(form.dateTime);
-    const offsetMinutes = -localDate.getTimezoneOffset();
-    const sign = offsetMinutes >= 0 ? "+" : "-";
-    const absOffset = Math.abs(offsetMinutes);
-    const pad = (n) => String(n).padStart(2, "0");
-    const offsetStr = `${sign}${pad(Math.floor(absOffset / 60))}:${pad(absOffset % 60)}`;
-    const isoWithOffset = `${form.dateTime}:00${offsetStr}`;
+    const isoWithOffset = zonedDateTimeToIso(form.dateTime, form.timezone);
+    if (!isoWithOffset) {
+      setFormError("Please enter a valid date and IANA timezone.");
+      return;
+    }
 
     const payload = {
       eventCode: form.eventCode.trim().toUpperCase(),
@@ -139,6 +152,7 @@ export default function AdminDashboardPage() {
         setSuccessMsg(`Event "${payload.name}" created.`);
       }
       setFormOpen(false);
+      setPage(1);
       setReloadKey((k) => k + 1);
     } catch (err) {
       setFormError(extractErrorMessage(err, "Could not save the event."));
@@ -178,6 +192,7 @@ export default function AdminDashboardPage() {
       await eventsApi.delete(deleteEvent.id);
       setSuccessMsg(`Event "${deleteEvent.name}" deleted.`);
       setDeleteEvent(null);
+      setPage(1);
       setReloadKey((k) => k + 1);
     } catch (err) {
       setDeleteEvent(null);
@@ -186,6 +201,8 @@ export default function AdminDashboardPage() {
       setDeleteBusy(false);
     }
   };
+
+  const totalPages = pagination?.totalPages || 0;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
@@ -220,12 +237,13 @@ export default function AdminDashboardPage() {
       ) : events.length === 0 ? (
         <EmptyState title="No events yet" description="Create your first event to get started." />
       ) : (
-        <div className="space-y-4">
-          {events.map((event) => (
-            <article
-              key={event.id}
-              className="flex flex-wrap items-center gap-5 rounded-2xl border border-base-800 bg-base-900 p-4 sm:flex-nowrap"
-            >
+        <>
+          <div className="space-y-4">
+            {events.map((event) => (
+              <article
+                key={event.id}
+                className="flex flex-wrap items-center gap-5 rounded-2xl border border-base-800 bg-base-900 p-4 sm:flex-nowrap"
+              >
               <div className="h-20 w-32 shrink-0 overflow-hidden rounded-xl">
                 <EventImage event={event} className="h-full w-full object-cover" />
               </div>
@@ -273,9 +291,38 @@ export default function AdminDashboardPage() {
                   Delete
                 </button>
               </div>
-            </article>
-          ))}
-        </div>
+              </article>
+            ))}
+          </div>
+          {totalPages > 1 && (
+            <nav
+              className="mt-8 flex items-center justify-center gap-4"
+              aria-label="Pagination"
+            >
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                disabled={page <= 1}
+                className="rounded-full border border-base-700 px-5 py-2 text-sm text-ink-dim hover:text-ink disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="text-sm text-ink-dim">
+                Page {pagination?.page || page} of {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setPage((current) => Math.min(totalPages, current + 1))
+                }
+                disabled={page >= totalPages}
+                className="rounded-full border border-base-700 px-5 py-2 text-sm text-ink-dim hover:text-ink disabled:opacity-40"
+              >
+                Next
+              </button>
+            </nav>
+          )}
+        </>
       )}
 
       {/* Create/Edit form dialog */}

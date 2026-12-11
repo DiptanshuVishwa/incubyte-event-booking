@@ -35,8 +35,10 @@ export function AuthProvider({ children }) {
       try {
         const me = await authApi.me();
         if (!cancelled) setUser(me);
-      } catch {
-        clearToken();
+      } catch (error) {
+        if (error?.response?.status === 401) {
+          clearToken();
+        }
         setAuthToken(null);
       } finally {
         if (!cancelled) setIsLoading(false);

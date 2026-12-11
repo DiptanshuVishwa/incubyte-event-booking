@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Mail, Lock, AlertCircle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { extractErrorMessage } from "../lib/errors";
@@ -7,7 +7,11 @@ import { extractErrorMessage } from "../lib/errors";
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ email: "", password: "" });
+  const location = useLocation();
+  const [form, setForm] = useState({
+    email: location.state?.registeredEmail || "",
+    password: "",
+  });
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -29,7 +33,7 @@ export default function Login() {
     setSubmitting(true);
     try {
       await login(form);
-      navigate("/events");
+      navigate(location.state?.from || "/events", { replace: true });
     } catch (err) {
       setServerError(extractErrorMessage(err, "Login failed. Please try again."));
     } finally {
@@ -45,6 +49,15 @@ export default function Login() {
           <p className="mt-2 text-sm text-ink-dim">
             Sign in to book tickets for your favourite events.
           </p>
+
+          {location.state?.message && (
+            <div
+              role="status"
+              className="mt-6 rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-300"
+            >
+              {location.state.message}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
             {serverError && (
