@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+const JWT_EXPIRES_IN_PATTERN = /^\d+(ms|s|m|h|d|w|y)?$/i;
+
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -13,7 +15,14 @@ const envSchema = z.object({
     .string({ error: "JWT_SECRET is required" })
     .trim()
     .min(1, "JWT_SECRET is required"),
-  JWT_EXPIRES_IN: z.string().trim().min(1).default("1h"),
+  JWT_EXPIRES_IN: z
+    .string()
+    .trim()
+    .regex(
+      JWT_EXPIRES_IN_PATTERN,
+      "JWT_EXPIRES_IN must be a numeric second value or duration string (e.g. 1h, 15m)"
+    )
+    .default("1h"),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

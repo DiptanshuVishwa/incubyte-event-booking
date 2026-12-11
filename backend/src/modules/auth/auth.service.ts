@@ -1,8 +1,13 @@
 import bcrypt from "bcrypt";
 import { Prisma, UserRole } from "../../../generated/prisma/client.js";
-import { ConflictError } from "../../lib/errors.js";
+import { ConflictError, UnauthorizedError } from "../../lib/errors.js";
+import { signAuthToken } from "../../lib/jwt.js";
 import { getPrismaClient } from "../../lib/prisma.js";
-import { normalizeEmail, type RegisterInput } from "./auth.schemas.js";
+import {
+  normalizeEmail,
+  type LoginInput,
+  type RegisterInput,
+} from "./auth.schemas.js";
 
 const BCRYPT_SALT_ROUNDS = 10;
 
@@ -12,6 +17,11 @@ export interface PublicUser {
   email: string;
   role: UserRole;
   createdAt: Date;
+}
+
+export interface LoginResult {
+  token: string;
+  user: PublicUser;
 }
 
 const publicUserSelect = {
@@ -57,4 +67,45 @@ export async function registerUser(input: RegisterInput): Promise<PublicUser> {
     }
     throw error;
   }
+}
+
+export async function loginUser(input: LoginInput): Promise<LoginResult> {
+  const prisma = getPrismaClient();
+  const normalizedEmail = normalizeEmail(input.email);
+
+  const user = await prisma.user.findUnique({
+    where: { email: normalizedEmail },
+    select: {
+      ...publicUserSelect,
+      passwordHash: true,
+    },
+  });
+
+  if (!user) {
+    throw new UnauthorizedError("Invalid email or password");
+  }
+
+  const isPasswordValid = await bcrypt.compare(
+    input.password,
+    user.passwordHash
+  );
+  if (!isPasswordValid) {
+    throw new UnauthorizedError("Invalid email or password");
+  }
+
+  const token = signAuthToken({
+    userId: user.id,
+    role: user.role,
+  });
+
+  return {
+    token,
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      createdAt: user.createdAt,
+    },
+  };
 }
