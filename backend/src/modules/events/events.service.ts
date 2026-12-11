@@ -125,13 +125,52 @@ export async function searchEvents(
   });
 }
 
+type EventDelegate = Prisma.TransactionClient["event"] | ReturnType<typeof getPrismaClient>["event"];
+
+async function assertUniqueEventCode(
+  eventRepo: EventDelegate,
+  eventCode: string,
+  excludeEventId?: string
+): Promise<void> {
+  const duplicate = await eventRepo.findFirst({
+    where: {
+      ...(excludeEventId !== undefined ? { id: { not: excludeEventId } } : {}),
+      eventCode: {
+        equals: eventCode,
+        mode: "insensitive",
+      },
+    },
+    select: { id: true },
+  });
+
+  if (duplicate) {
+    throw new ConflictError("An event with this eventCode already exists");
+  }
+}
+
+async function runWithUniqueEventCodeConflict<T>(
+  operation: () => Promise<T>
+): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      throw new ConflictError("An event with this eventCode already exists");
+    }
+    throw error;
+  }
+}
+
 export async function updateEvent(
   id: string,
   input: UpdateEventInput
 ): Promise<EventResponse> {
   const prisma = getPrismaClient();
 
-  try {
+  return runWithUniqueEventCodeConflict(async () => {
     const updated = await prisma.$transaction(async (tx) => {
       const existing = await tx.event.findUnique({ where: { id } });
       if (!existing) {
@@ -139,19 +178,7 @@ export async function updateEvent(
       }
 
       if (input.eventCode !== undefined) {
-        const duplicate = await tx.event.findFirst({
-          where: {
-            id: { not: id },
-            eventCode: {
-              equals: input.eventCode,
-              mode: "insensitive",
-            },
-          },
-          select: { id: true },
-        });
-        if (duplicate) {
-          throw new ConflictError("An event with this eventCode already exists");
-        }
+        await assertUniqueEventCode(tx.event, input.eventCode, id);
       }
 
       const data: Prisma.EventUpdateInput = {};
@@ -182,15 +209,7 @@ export async function updateEvent(
     });
 
     return serializeEvent(updated);
-  } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      throw new ConflictError("An event with this eventCode already exists");
-    }
-    throw error;
-  }
+  });
 }
 
 export function serializeEvent(event: Event): EventResponse {
@@ -215,21 +234,9 @@ export async function createEvent(
 ): Promise<EventResponse> {
   const prisma = getPrismaClient();
 
-  const duplicate = await prisma.event.findFirst({
-    where: {
-      eventCode: {
-        equals: input.eventCode,
-        mode: "insensitive",
-      },
-    },
-    select: { id: true },
-  });
+  await assertUniqueEventCode(prisma.event, input.eventCode);
 
-  if (duplicate) {
-    throw new ConflictError("An event with this eventCode already exists");
-  }
-
-  try {
+  return runWithUniqueEventCodeConflict(async () => {
     const created = await prisma.event.create({
       data: {
         eventCode: input.eventCode,
@@ -245,13 +252,5 @@ export async function createEvent(
     });
 
     return serializeEvent(created);
-  } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      throw new ConflictError("An event with this eventCode already exists");
-    }
-    throw error;
-  }
+  });
 }
