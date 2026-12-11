@@ -271,4 +271,56 @@ describe("POST /api/bookings/:id/cancel", () => {
     expect(persistedBooking?.status).toBe(BookingStatus.CONFIRMED);
     expect(persistedEvent?.seatsAvailable).toBe(10);
   });
+
+  it("rejects cancellation if the event starts while waiting for the Event row lock", async () => {
+    const prisma = getPrismaClient();
+    const eventStart = new Date(Date.now() + 400);
+    const event = await createEventRecord({
+      eventCode: "CANCEL-LOCK-RACE",
+      dateTime: eventStart,
+      totalCapacity: 10,
+      seatsAvailable: 8,
+    });
+    const booking = await createBookingFixture({
+      userId: ownerId,
+      eventId: event.id,
+      tickets: 2,
+      status: BookingStatus.CONFIRMED,
+    });
+
+    let resolveLockAcquired!: () => void;
+    const lockAcquired = new Promise<void>((resolve) => {
+      resolveLockAcquired = resolve;
+    });
+
+    const lockHolderPromise = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT "id" FROM "Event" WHERE "id" = ${event.id}::uuid FOR UPDATE
+      `;
+      resolveLockAcquired();
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    });
+
+    await lockAcquired;
+
+    const cancelPromise = request(app)
+      .post(`/api/bookings/${booking.id}/cancel`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+
+    const [, cancelResponse] = await Promise.all([
+      lockHolderPromise,
+      cancelPromise,
+    ]);
+
+    expect(cancelResponse.status).toBe(409);
+
+    const persistedBooking = await prisma.booking.findUniqueOrThrow({
+      where: { id: booking.id },
+    });
+    const persistedEvent = await prisma.event.findUniqueOrThrow({
+      where: { id: event.id },
+    });
+    expect(persistedBooking.status).toBe(BookingStatus.CONFIRMED);
+    expect(persistedEvent.seatsAvailable).toBe(8);
+  });
 });

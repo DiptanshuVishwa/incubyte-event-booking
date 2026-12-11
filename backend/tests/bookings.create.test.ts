@@ -314,4 +314,52 @@ describe("POST /api/events/:id/book", () => {
     );
     expect(persistedEvent.seatsAvailable).toBe(20);
   });
+
+  it("rejects booking if the event starts while the transaction is waiting for the Event row lock", async () => {
+    const prisma = getPrismaClient();
+    const eventStart = new Date(Date.now() + 400);
+    const event = await createEventRecord({
+      eventCode: "BOOK-LOCK-RACE",
+      dateTime: eventStart,
+      totalCapacity: 10,
+      seatsAvailable: 10,
+    });
+
+    let resolveLockAcquired!: () => void;
+    const lockAcquired = new Promise<void>((resolve) => {
+      resolveLockAcquired = resolve;
+    });
+
+    const lockHolderPromise = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT "id" FROM "Event" WHERE "id" = ${event.id}::uuid FOR UPDATE
+      `;
+      resolveLockAcquired();
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    });
+
+    await lockAcquired;
+
+    const bookingPromise = request(app)
+      .post(`/api/events/${event.id}/book`)
+      .set("Authorization", `Bearer ${userToken}`)
+      .send({ tickets: 1 });
+
+    const [, bookingResponse] = await Promise.all([
+      lockHolderPromise,
+      bookingPromise,
+    ]);
+
+    expect(bookingResponse.status).toBe(409);
+
+    const persistedEvent = await prisma.event.findUniqueOrThrow({
+      where: { id: event.id },
+    });
+    expect(persistedEvent.seatsAvailable).toBe(10);
+
+    const bookingCount = await prisma.booking.count({
+      where: { eventId: event.id },
+    });
+    expect(bookingCount).toBe(0);
+  });
 });
