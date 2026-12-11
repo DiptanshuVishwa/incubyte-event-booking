@@ -3,7 +3,11 @@ import {
   type Booking,
   type Event,
 } from "../../../generated/prisma/client.js";
-import { ConflictError, NotFoundError } from "../../lib/errors.js";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from "../../lib/errors.js";
 import { getPrismaClient } from "../../lib/prisma.js";
 
 export interface BookingResponse {
@@ -161,4 +165,77 @@ export async function getUserBookings(
     ...serializeBooking(booking),
     event: serializeBookingEvent(booking.event),
   }));
+}
+
+export async function cancelBooking(
+  userId: string,
+  bookingId: string
+): Promise<BookingResponse> {
+  const prisma = getPrismaClient();
+
+  const cancelled = await prisma.$transaction(async (tx) => {
+    const now = new Date();
+
+    const existing = await tx.booking.findUnique({
+      where: { id: bookingId },
+      include: {
+        event: {
+          select: { id: true, dateTime: true },
+        },
+      },
+    });
+
+    if (!existing) {
+      throw new NotFoundError("Booking not found");
+    }
+
+    if (existing.userId !== userId) {
+      throw new ForbiddenError("You are not authorized to cancel this booking");
+    }
+
+    if (existing.event.dateTime <= now) {
+      throw new ConflictError(
+        "Cannot cancel booking for an event that has already started"
+      );
+    }
+
+    // Atomic state transition acquires a row lock on Booking so concurrent
+    // cancellation requests cannot transition CONFIRMED -> CANCELLED twice.
+    const transitioned = await tx.booking.updateMany({
+      where: {
+        id: bookingId,
+        userId,
+        status: BookingStatus.CONFIRMED,
+      },
+      data: {
+        status: BookingStatus.CANCELLED,
+      },
+    });
+
+    if (transitioned.count !== 1) {
+      throw new ConflictError("Booking is already cancelled");
+    }
+
+    const restored = await tx.event.updateMany({
+      where: {
+        id: existing.eventId,
+        dateTime: { gt: now },
+      },
+      data: {
+        seatsAvailable: { increment: existing.tickets },
+      },
+    });
+
+    if (restored.count !== 1) {
+      throw new ConflictError(
+        "Cannot cancel booking for an event that has already started"
+      );
+    }
+
+    return tx.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+    });
+  });
+
+  return serializeBooking(cancelled);
 }

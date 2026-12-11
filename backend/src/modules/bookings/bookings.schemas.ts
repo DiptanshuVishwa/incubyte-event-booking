@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+export const bookingIdParamSchema = z.object({
+  id: z.uuid("Invalid booking id"),
+});
+
 export const bookTicketsSchema = z.object({
   tickets: z
     .number({ error: "tickets must be a positive integer" })
