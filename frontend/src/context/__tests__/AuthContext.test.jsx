@@ -82,6 +82,20 @@ describe("AuthContext", () => {
     expect(setAuthToken).toHaveBeenCalledWith(null);
   });
 
+  it("preserves the stored token when session bootstrap has a temporary network error", async () => {
+    localStorage.setItem("afterhours.auth_token", "network-token");
+    authApi.me.mockRejectedValueOnce(
+      Object.assign(new Error("Network Error"), { request: {} })
+    );
+    const { result } = renderWithProviders();
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.user).toBeNull();
+    expect(localStorage.getItem("afterhours.auth_token")).toBe("network-token");
+    expect(clearToken).not.toHaveBeenCalled();
+    expect(setAuthToken).toHaveBeenCalledWith(null);
+  });
+
   it("login stores token, sets user and wires auth header", async () => {
     authApi.me.mockRejectedValueOnce(new Error("bootstrap: no session"));
     authApi.login.mockResolvedValueOnce({ token: "tok123", user: fakeUser });

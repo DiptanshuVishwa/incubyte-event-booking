@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
@@ -49,16 +49,37 @@ const fill = async (label, value) => {
 };
 
 describe("AdminDashboardPage", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => vi.resetAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("lists events with capacity and available seats for admins", async () => {
     eventsApi.list.mockResolvedValue({
       events: [mkEvent()],
       pagination: { page: 1, limit: 12, total: 1, totalPages: 1 },
     });
+
     renderPage();
     expect(await screen.findByText("Midnight Bass")).toBeInTheDocument();
     expect(screen.getByText(/42 \/ 100/i)).toBeInTheDocument();
+  });
+
+  it("paginates through the existing backend event list", async () => {
+    eventsApi.list
+      .mockResolvedValueOnce({
+        events: [mkEvent({ id: "evt-1", name: "Page One Event" })],
+        pagination: { page: 1, limit: 12, total: 13, totalPages: 2 },
+      })
+      .mockResolvedValueOnce({
+        events: [mkEvent({ id: "evt-2", name: "Page Two Event" })],
+        pagination: { page: 2, limit: 12, total: 13, totalPages: 2 },
+      });
+    renderPage();
+    await screen.findByText("Page One Event");
+
+    await userEvent.click(screen.getByRole("button", { name: /next/i }));
+
+    expect(await screen.findByText("Page Two Event")).toBeInTheDocument();
+    expect(eventsApi.list).toHaveBeenNthCalledWith(2, { page: 2, limit: 12 });
   });
 
   it("shows empty state when no events exist", async () => {
@@ -72,6 +93,7 @@ describe("AdminDashboardPage", () => {
       events: [],
       pagination: { page: 1, limit: 12, total: 0, totalPages: 0 },
     });
+
     eventsApi.create.mockResolvedValue(mkEvent());
     renderPage();
     await screen.findByText(/no events yet/i);
@@ -96,6 +118,27 @@ describe("AdminDashboardPage", () => {
       ticketPrice: 899,
       totalCapacity: 500,
     });
+  });
+
+  it("rejects an empty ticket price instead of silently using zero", async () => {
+    eventsApi.list.mockResolvedValue({
+      events: [],
+      pagination: { page: 1, limit: 12, total: 0, totalPages: 0 },
+    });
+    renderPage();
+    await screen.findByText(/no events yet/i);
+
+    await userEvent.click(screen.getByRole("button", { name: /new event/i }));
+    await fill("event code", "FEST25");
+    await fill(/^name/, "Summer Fest");
+    await fill("venue", "Gateway Grounds");
+    await fill("category", "Festival");
+    await fill("date", "2099-12-31T19:00");
+    await fill("capacity", "500");
+    await userEvent.click(screen.getByRole("button", { name: /create event/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/ticket price/i);
+    expect(eventsApi.create).not.toHaveBeenCalled();
   });
 
   it("shows backend validation errors when creating fails", async () => {
@@ -174,6 +217,7 @@ describe("AdminDashboardPage", () => {
       events: [mkEvent()],
       pagination: { page: 1, limit: 12, total: 1, totalPages: 1 },
     });
+
     eventsApi.update.mockResolvedValue(mkEvent({ name: "Renamed Event" }));
     renderPage();
     await screen.findByText("Midnight Bass");
@@ -187,6 +231,30 @@ describe("AdminDashboardPage", () => {
         "evt-1",
         expect.objectContaining({ name: "Renamed Event" })
       )
+    );
+  });
+
+  it("submits an edit instant in the selected IANA timezone", async () => {
+    vi.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(0);
+    eventsApi.list.mockResolvedValue({
+      events: [
+        mkEvent({
+          dateTime: "2099-06-15T13:00:00.000Z",
+          timezone: "Asia/Kolkata",
+        }),
+      ],
+      pagination: { page: 1, limit: 12, total: 1, totalPages: 1 },
+    });
+    eventsApi.update.mockResolvedValue(mkEvent());
+    renderPage();
+    await screen.findByText("Midnight Bass");
+
+    await userEvent.click(screen.getByRole("button", { name: /edit/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => expect(eventsApi.update).toHaveBeenCalled());
+    expect(eventsApi.update.mock.calls[0][1].dateTime).toBe(
+      "2099-06-15T18:30:00+05:30"
     );
   });
 });

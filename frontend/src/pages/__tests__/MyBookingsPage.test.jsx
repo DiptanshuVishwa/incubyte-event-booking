@@ -33,9 +33,9 @@ const mkBooking = (overrides = {}) => ({
   ...overrides,
 });
 
-function renderPage() {
+function renderPage(initialEntries = ["/bookings"]) {
   return render(
-    <MemoryRouter initialEntries={["/bookings"]}>
+    <MemoryRouter initialEntries={initialEntries}>
       <Routes>
         <Route path="/bookings" element={<MyBookingsPage />} />
         <Route path="/events" element={<div>Events page</div>} />
@@ -113,6 +113,19 @@ describe("MyBookingsPage", () => {
     await waitFor(() =>
       expect(bookingsApi.myBookings).toHaveBeenCalledTimes(2)
     );
+    expect(await screen.findByRole("status")).toHaveTextContent(/booking cancelled/i);
+  });
+
+  it("shows booking success feedback after redirecting from booking", async () => {
+    bookingsApi.myBookings.mockResolvedValue([mkBooking()]);
+    renderPage([
+      {
+        pathname: "/bookings",
+        state: { bookingSuccess: true },
+      },
+    ]);
+
+    expect(await screen.findByRole("status")).toHaveTextContent(/booking confirmed/i);
   });
 
   it("shows backend conflict error when cancellation fails", async () => {

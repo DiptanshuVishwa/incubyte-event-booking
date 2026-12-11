@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 import Register from "../Register";
 import { useAuth } from "../../context/AuthContext";
 
@@ -12,9 +12,20 @@ function renderRegister() {
     <MemoryRouter initialEntries={["/register"]}>
       <Routes>
         <Route path="/register" element={<Register />} />
-        <Route path="/login" element={<div>Login page</div>} />
+        <Route path="/login" element={<LoginStateProbe />} />
       </Routes>
     </MemoryRouter>
+  );
+}
+
+function LoginStateProbe() {
+  const location = useLocation();
+  return (
+    <div>
+      <p>Login page</p>
+      <p>{location.state?.registeredEmail}</p>
+      <p>{location.state?.message}</p>
+    </div>
   );
 }
 
@@ -56,6 +67,8 @@ describe("Register", () => {
       })
     );
     expect(await screen.findByText(/login page/i)).toBeInTheDocument();
+    expect(screen.getByText("asha@test.dev")).toBeInTheDocument();
+    expect(screen.getByText(/account created/i)).toBeInTheDocument();
   });
 
   it("shows backend conflict error for duplicate email", async () => {

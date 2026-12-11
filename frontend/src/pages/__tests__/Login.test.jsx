@@ -7,12 +7,13 @@ import { useAuth } from "../../context/AuthContext";
 
 vi.mock("../../context/AuthContext");
 
-function renderLogin() {
+function renderLogin(initialEntries = ["/login"]) {
   return render(
-    <MemoryRouter initialEntries={["/login"]}>
+    <MemoryRouter initialEntries={initialEntries}>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/events" element={<div>Events page</div>} />
+        <Route path="/bookings" element={<div>My bookings</div>} />
       </Routes>
     </MemoryRouter>
   );
@@ -39,6 +40,38 @@ describe("Login", () => {
       email: "asha@test.dev",
       password: "secret123",
     }));
+  });
+
+  it("returns to the route that required authentication", async () => {
+    const login = vi.fn().mockResolvedValue({ id: "u1" });
+    useAuth.mockReturnValue({ login, isAuthenticated: false });
+    renderLogin([
+      {
+        pathname: "/login",
+        state: { from: "/bookings" },
+      },
+    ]);
+    await userEvent.type(screen.getByLabelText(/email/i), "asha@test.dev");
+    await userEvent.type(screen.getByLabelText(/password/i), "secret123");
+    await userEvent.click(screen.getByRole("button", { name: /login/i }));
+
+    expect(await screen.findByText(/my bookings/i)).toBeInTheDocument();
+  });
+
+  it("prefills the registered email and displays the registration success message", () => {
+    useAuth.mockReturnValue({ login: vi.fn(), isAuthenticated: false });
+    renderLogin([
+      {
+        pathname: "/login",
+        state: {
+          registeredEmail: "asha@test.dev",
+          message: "Account created. Please log in.",
+        },
+      },
+    ]);
+
+    expect(screen.getByLabelText(/email/i)).toHaveValue("asha@test.dev");
+    expect(screen.getByRole("status")).toHaveTextContent(/account created/i);
   });
 
   it("shows backend error message on failed login", async () => {

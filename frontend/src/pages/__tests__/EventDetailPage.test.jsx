@@ -53,6 +53,23 @@ describe("EventDetailPage booking flow", () => {
     expect(screen.getByText(/blue frog/i)).toBeInTheDocument();
   });
 
+  it("finds an event on a later paginated result page", async () => {
+    eventsApi.list
+      .mockResolvedValueOnce({
+        events: [{ ...baseEvent, id: "evt-other", name: "Other Event" }],
+        pagination: { page: 1, limit: 100, total: 101, totalPages: 2 },
+      })
+      .mockResolvedValueOnce({
+        events: [baseEvent],
+        pagination: { page: 2, limit: 100, total: 101, totalPages: 2 },
+      });
+    renderDetail();
+
+    expect(await screen.findByRole("heading", { name: /midnight bass/i })).toBeInTheDocument();
+    expect(eventsApi.list).toHaveBeenNthCalledWith(1, { page: 1, limit: 100 });
+    expect(eventsApi.list).toHaveBeenNthCalledWith(2, { page: 2, limit: 100 });
+  });
+
   it("calculates live total when ticket quantity changes", async () => {
     eventsApi.list.mockResolvedValue({ events: [baseEvent], pagination: { page:1,limit:12,total:1,totalPages:1 } });
     renderDetail();
