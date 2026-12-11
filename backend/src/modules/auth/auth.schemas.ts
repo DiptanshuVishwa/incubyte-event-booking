@@ -4,24 +4,28 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-const emailSchema = z
+export const nameSchema = z
+  .string({ error: "Name is required" })
+  .trim()
+  .min(1, "Name is required")
+  .max(100, "Name must not exceed 100 characters");
+
+export const emailSchema = z
   .string({ error: "Email is required" })
   .trim()
   .toLowerCase()
   .pipe(z.email("Invalid email address"));
 
+export const passwordSchema = z
+  .string({ error: "Password is required" })
+  .min(8, "Password must be at least 8 characters long")
+  .max(128, "Password must not exceed 128 characters")
+  .refine((value) => value.trim().length > 0, "Password cannot be blank");
+
 export const registerSchema = z.object({
-  name: z
-    .string({ error: "Name is required" })
-    .trim()
-    .min(1, "Name is required")
-    .max(100, "Name must not exceed 100 characters"),
+  name: nameSchema,
   email: emailSchema,
-  password: z
-    .string({ error: "Password is required" })
-    .min(8, "Password must be at least 8 characters long")
-    .max(128, "Password must not exceed 128 characters")
-    .refine((value) => value.trim().length > 0, "Password cannot be blank"),
+  password: passwordSchema,
 });
 
 export const loginSchema = z.object({

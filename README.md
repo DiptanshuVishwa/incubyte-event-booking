@@ -36,10 +36,18 @@ incubyte-event-booking/
 │   │   ├── migrations/
 │   │   └── schema.prisma
 │   ├── src/
+│   │   ├── config/
+│   │   ├── lib/
+│   │   ├── middleware/
+│   │   ├── modules/
+│   │   │   ├── auth/
+│   │   │   └── users/
+│   │   ├── routes/
+│   │   ├── scripts/
 │   │   ├── app.ts
 │   │   └── server.ts
 │   ├── tests/
-│   │   └── health.test.ts
+│   ├── prisma7.config.ts
 │   └── package.json
 ├── docker-compose.yml
 └── README.md
@@ -79,12 +87,14 @@ Navigate to the backend directory:
 cd backend
 ```
 
-Create a `.env` file:
+Create a `.env` file (see `backend/.env.example`):
 
 ```env
 DATABASE_URL="postgresql://postgres:your_password@localhost:5434/incubyte_booking?schema=public"
+TEST_DATABASE_URL="postgresql://postgres:your_password@localhost:5434/incubyte_booking_test?schema=public"
 PORT=5000
 JWT_SECRET="your_long_random_secret"
+JWT_EXPIRES_IN="1h"
 ```
 
 Replace the database password and JWT secret with your local development values.
@@ -98,11 +108,35 @@ npm install
 ### 5. Run database migrations
 
 ```bash
-npx prisma migrate deploy
+npx prisma migrate deploy --config=prisma7.config.ts
 npx prisma generate
 ```
 
-### 6. Start the backend
+To prepare the isolated test database (`incubyte_booking_test`) for integration tests, create the database in PostgreSQL and apply the same migrations using `TEST_DATABASE_URL` as `DATABASE_URL`:
+
+```bash
+docker exec incubyte-postgres psql -U postgres -c "CREATE DATABASE incubyte_booking_test;"
+```
+
+### 6. Provision an initial Admin user (controlled seed)
+
+Public registration (`POST /api/auth/register`) always assigns the `USER` role and rejects self-assigned admin escalation. To provision an initial `ADMIN` account safely, configure admin credentials in `backend/.env` (or your shell environment):
+
+```env
+ADMIN_NAME="System Admin"
+ADMIN_EMAIL="admin@example.com"
+ADMIN_PASSWORD="your_strong_admin_password"
+```
+
+Then run the idempotent seed script from `backend/`:
+
+```bash
+npm run seed:admin
+```
+
+The script validates the environment variables, normalizes the email, hashes the password with `bcrypt`, and skips creation if that `ADMIN` already exists without duplicating records or promoting existing `USER` accounts.
+
+### 7. Start the backend
 
 ```bash
 npm run dev
@@ -114,7 +148,7 @@ http://localhost:5000
 
 ## Running Tests
 
-The backend uses Vitest for running tests and Supertest for HTTP endpoint testing.
+The backend uses Vitest for running tests and Supertest for HTTP endpoint testing against the isolated PostgreSQL test database (`TEST_DATABASE_URL`).
 
 Navigate to the backend directory:
 
@@ -137,10 +171,17 @@ npm run test:watch
 ### Current Test Coverage
 
 - Health check endpoint (`GET /api/health`)
-  - Verifies HTTP status code `200`.
-  - Verifies the response body contains `{ "status": "ok" }`.
-
-Test coverage will be expanded as additional features are implemented.
+  - Verifies HTTP status code `200` and `{ "status": "ok" }`.
+- Prisma 7 PostgreSQL connectivity (`tests/db.test.ts`)
+  - Verifies environment validation, singleton client reuse, PostgreSQL connection/disconnection lifecycle, and test-database safety guards.
+- User registration (`POST /api/auth/register`)
+  - Verifies input validation, email normalization, bcrypt password hashing, duplicate email handling, `USER`-only role enforcement, and omission of `passwordHash`.
+- User login & JWT (`POST /api/auth/login`)
+  - Verifies normalized email lookup, bcrypt verification, generic `401` errors without user enumeration, and JWT signing/verification/expiration.
+- Authentication & ADMIN authorization middleware (`GET /api/users/me`, `GET /api/users`)
+  - Verifies `401` on missing/malformed/invalid/expired tokens, `200` for authenticated access, and `403` when non-admin users access `ADMIN`-only routes.
+- Controlled admin provisioning (`npm run seed:admin`)
+  - Verifies environment validation, bcrypt hashing, idempotency, non-promotion safety, and login/admin access.
 
 ## My AI Usage
 

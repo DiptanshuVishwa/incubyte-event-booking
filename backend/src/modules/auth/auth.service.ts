@@ -1,7 +1,7 @@
-import bcrypt from "bcrypt";
 import { Prisma, UserRole } from "../../../generated/prisma/client.js";
 import { ConflictError, UnauthorizedError } from "../../lib/errors.js";
 import { signAuthToken } from "../../lib/jwt.js";
+import { hashPassword, verifyPassword } from "../../lib/password.js";
 import { getPrismaClient } from "../../lib/prisma.js";
 import { publicUserSelect, type PublicUser } from "../users/users.service.js";
 import {
@@ -9,8 +9,6 @@ import {
   type LoginInput,
   type RegisterInput,
 } from "./auth.schemas.js";
-
-const BCRYPT_SALT_ROUNDS = 10;
 
 export type { PublicUser };
 
@@ -32,7 +30,7 @@ export async function registerUser(input: RegisterInput): Promise<PublicUser> {
     throw new ConflictError("Email is already registered");
   }
 
-  const passwordHash = await bcrypt.hash(input.password, BCRYPT_SALT_ROUNDS);
+  const passwordHash = await hashPassword(input.password);
 
   try {
     return await prisma.user.create({
@@ -72,7 +70,7 @@ export async function loginUser(input: LoginInput): Promise<LoginResult> {
     throw new UnauthorizedError("Invalid email or password");
   }
 
-  const isPasswordValid = await bcrypt.compare(
+  const isPasswordValid = await verifyPassword(
     input.password,
     user.passwordHash
   );
