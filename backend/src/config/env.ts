@@ -31,9 +31,10 @@ const envSchema = databaseEnvSchema.extend({
 export type DatabaseEnvConfig = z.infer<typeof databaseEnvSchema>;
 export type EnvConfig = z.infer<typeof envSchema>;
 
-function parseWithSchema<T>(
+export function parseEnvWithSchema<T>(
   schema: ZodType<T>,
-  rawEnv: Record<string, string | undefined>
+  rawEnv: Record<string, string | undefined>,
+  errorPrefix = "Invalid environment configuration"
 ): T {
   const result = schema.safeParse(rawEnv);
 
@@ -41,7 +42,7 @@ function parseWithSchema<T>(
     const details = result.error.issues
       .map((issue) => `${issue.path.join(".") || "env"}: ${issue.message}`)
       .join("; ");
-    throw new Error(`Invalid environment configuration: ${details}`);
+    throw new Error(`${errorPrefix}: ${details}`);
   }
 
   return result.data;
@@ -50,7 +51,7 @@ function parseWithSchema<T>(
 export function parseDatabaseEnv(
   rawEnv: Record<string, string | undefined>
 ): DatabaseEnvConfig {
-  return parseWithSchema(databaseEnvSchema, rawEnv);
+  return parseEnvWithSchema(databaseEnvSchema, rawEnv);
 }
 
 export function getDatabaseEnv(): DatabaseEnvConfig {
@@ -58,7 +59,7 @@ export function getDatabaseEnv(): DatabaseEnvConfig {
 }
 
 export function parseEnv(rawEnv: Record<string, string | undefined>): EnvConfig {
-  return parseWithSchema(envSchema, rawEnv);
+  return parseEnvWithSchema(envSchema, rawEnv);
 }
 
 export function getEnv(): EnvConfig {

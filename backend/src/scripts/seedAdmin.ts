@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { UserRole } from "../../generated/prisma/client.js";
+import { parseEnvWithSchema } from "../config/env.js";
 import { hashPassword } from "../lib/password.js";
 import {
   connectDatabase,
@@ -36,16 +37,11 @@ export interface SeedAdminResult {
 export function parseAdminSeedEnv(
   rawEnv: Record<string, string | undefined>
 ): AdminSeedConfig {
-  const result = adminSeedEnvSchema.safeParse(rawEnv);
-
-  if (!result.success) {
-    const details = result.error.issues
-      .map((issue) => `${issue.path.join(".") || "env"}: ${issue.message}`)
-      .join("; ");
-    throw new Error(`Invalid admin seed configuration: ${details}`);
-  }
-
-  return result.data;
+  return parseEnvWithSchema(
+    adminSeedEnvSchema,
+    rawEnv,
+    "Invalid admin seed configuration"
+  );
 }
 
 export async function seedAdmin(
