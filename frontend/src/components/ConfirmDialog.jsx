@@ -11,6 +11,7 @@ export default function ConfirmDialog({
   busy = false,
   onConfirm,
   onCancel,
+  children,
 }) {
   const cancelButtonRef = useRef(null);
 
@@ -54,6 +55,7 @@ export default function ConfirmDialog({
           </button>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-ink-dim">{message}</p>
+        {children}
         <div className="mt-6 flex justify-end gap-3">
           <button
             ref={cancelButtonRef}
