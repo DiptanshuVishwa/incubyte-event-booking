@@ -1,4 +1,9 @@
-import { Prisma, type Event } from "../../generated/prisma/client.js";
+import {
+  BookingStatus,
+  Prisma,
+  type Booking,
+  type Event,
+} from "../../generated/prisma/client.js";
 import { getPrismaClient } from "../../src/lib/prisma.js";
 
 export interface EventFixtureOverrides {
@@ -36,6 +41,30 @@ export async function createEventRecord(
       ticketPrice: new Prisma.Decimal(String(overrides.ticketPrice ?? "500.00")),
       totalCapacity,
       seatsAvailable,
+    },
+  });
+}
+
+export async function createBookingFixture(options: {
+  userId: string;
+  eventId: string;
+  tickets?: number;
+  unitPriceAtBooking?: string;
+  status?: BookingStatus;
+}): Promise<Booking> {
+  const prisma = getPrismaClient();
+  const tickets = options.tickets ?? 2;
+  const unitPrice = new Prisma.Decimal(options.unitPriceAtBooking ?? "500.00");
+  const totalPrice = unitPrice.mul(tickets);
+
+  return prisma.booking.create({
+    data: {
+      userId: options.userId,
+      eventId: options.eventId,
+      tickets,
+      unitPriceAtBooking: unitPrice,
+      totalPrice,
+      status: options.status ?? BookingStatus.CONFIRMED,
     },
   });
 }
