@@ -115,7 +115,9 @@ describe("App routing", () => {
     authApi.me.mockResolvedValue(user);
     renderApp("/no-such-page");
     await waitFor(() =>
-      expect(screen.getByText(/404|page not found/i)).toBeInTheDocument()
+      expect(
+        screen.getByRole("heading", { name: /page not found/i })
+      ).toBeInTheDocument()
     );
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import AdminDashboardPage from "../AdminDashboardPage";
@@ -174,7 +174,9 @@ describe("AdminDashboardPage", () => {
     await userEvent.click(
       screen.getAllByRole("button", { name: /add seats/i })[0]
     );
-    await fill(/^seats/, "50");
+    fireEvent.change(screen.getByLabelText(/^seats/i), {
+      target: { value: "50" },
+    });
     await userEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", {
         name: /add seats/i,
