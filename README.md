@@ -134,7 +134,7 @@ Then run the idempotent seed script from `backend/`:
 npm run seed:admin
 ```
 
-The script validates the environment variables, normalizes the email, hashes the password with `bcrypt`, and skips creation if that `ADMIN` already exists without duplicating records or promoting existing `USER` accounts.
+The script requires only `DATABASE_URL` and the `ADMIN_*` variables (it does not require `JWT_SECRET`). It validates the environment variables, normalizes the email, hashes the password with `bcrypt`, and skips creation if that `ADMIN` already exists without duplicating records or promoting existing `USER` accounts.
 
 ### 7. Start the backend
 
@@ -148,7 +148,7 @@ http://localhost:5000
 
 ## Running Tests
 
-The backend uses Vitest for running tests and Supertest for HTTP endpoint testing against the isolated PostgreSQL test database (`TEST_DATABASE_URL`).
+The backend uses Vitest for running tests and Supertest for HTTP endpoint testing against the isolated PostgreSQL test database (`TEST_DATABASE_URL`, enforced by `assertSafeTestDatabase` to permit destructive cleanup only against `incubyte_booking_test`).
 
 Navigate to the backend directory:
 
@@ -181,7 +181,12 @@ npm run test:watch
 - Authentication & ADMIN authorization middleware (`GET /api/users/me`, `GET /api/users`)
   - Verifies `401` on missing/malformed/invalid/expired tokens, `200` for authenticated access, and `403` when non-admin users access `ADMIN`-only routes.
 - Controlled admin provisioning (`npm run seed:admin`)
-  - Verifies environment validation, bcrypt hashing, idempotency, non-promotion safety, and login/admin access.
+  - Verifies environment validation (without requiring `JWT_SECRET`), bcrypt hashing, idempotency, non-promotion safety, and login/admin access.
+
+### TDD Evidence & Commit Workflow
+
+- **Phase 1 execution record**: During initial Phase 1 implementation, each feature followed a local RED-GREEN-REFACTOR run sequence (`tests/db.test.ts` missing module error -> 6 passed; `tests/auth.register.test.ts` 6 x `404` -> 6 passed; `tests/auth.login.test.ts` missing `jwt.ts` -> 4 passed; `tests/auth.middleware.test.ts` missing `auth.ts` -> 8 passed; `tests/admin.seed.test.ts` missing `seedAdmin.ts` -> 5 passed). Note that commits `aa6bcae` through `1abb6ca` combined each increment's tests and implementation into single commits, so those Git commits alone do not separately display test-first ordering.
+- **Test-first commit discipline (Phase 1 corrections onward)**: Starting with the Phase 1 review corrections, RED and GREEN/REFACTOR steps are committed separately (`035b61d` `test(db)` -> `b075be7` `fix(test)`; `2e28c5f` `test(config)` -> `4a1d8e3` `fix(config)` -> `91da3c0` `refactor(config)`), keeping failing `test(...)` commits distinct from `feat(...)`/`fix(...)` and `refactor(...)` commits.
 
 ## My AI Usage
 
