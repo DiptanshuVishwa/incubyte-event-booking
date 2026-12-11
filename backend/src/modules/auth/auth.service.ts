@@ -3,6 +3,7 @@ import { Prisma, UserRole } from "../../../generated/prisma/client.js";
 import { ConflictError, UnauthorizedError } from "../../lib/errors.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { getPrismaClient } from "../../lib/prisma.js";
+import { publicUserSelect, type PublicUser } from "../users/users.service.js";
 import {
   normalizeEmail,
   type LoginInput,
@@ -11,26 +12,12 @@ import {
 
 const BCRYPT_SALT_ROUNDS = 10;
 
-export interface PublicUser {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  createdAt: Date;
-}
+export type { PublicUser };
 
 export interface LoginResult {
   token: string;
   user: PublicUser;
 }
-
-const publicUserSelect = {
-  id: true,
-  name: true,
-  email: true,
-  role: true,
-  createdAt: true,
-} as const;
 
 export async function registerUser(input: RegisterInput): Promise<PublicUser> {
   const prisma = getPrismaClient();
