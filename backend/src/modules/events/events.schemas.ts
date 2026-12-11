@@ -103,4 +103,19 @@ export const createEventSchema = z.object({
   totalCapacity: eventCapacitySchema,
 });
 
+export const listEventsQuerySchema = z.object({
+  page: z.coerce
+    .number({ error: "page must be a positive integer" })
+    .int("page must be an integer")
+    .min(1, "page must be at least 1")
+    .default(1),
+  limit: z.coerce
+    .number({ error: "limit must be a positive integer" })
+    .int("limit must be an integer")
+    .min(1, "limit must be at least 1")
+    .max(100, "limit must not exceed 100")
+    .default(20),
+});
+
 export type CreateEventInput = z.infer<typeof createEventSchema>;
+export type ListEventsQuery = z.infer<typeof listEventsQuerySchema>;

@@ -1,7 +1,7 @@
 import { Prisma, type Event } from "../../../generated/prisma/client.js";
 import { ConflictError } from "../../lib/errors.js";
 import { getPrismaClient } from "../../lib/prisma.js";
-import type { CreateEventInput } from "./events.schemas.js";
+import type { CreateEventInput, ListEventsQuery } from "./events.schemas.js";
 
 export interface EventResponse {
   id: string;
@@ -16,6 +16,48 @@ export interface EventResponse {
   seatsAvailable: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PaginationMetadata {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface EventListResult {
+  events: EventResponse[];
+  pagination: PaginationMetadata;
+}
+
+export async function listUpcomingEvents(
+  query: ListEventsQuery
+): Promise<EventListResult> {
+  const prisma = getPrismaClient();
+  const where: Prisma.EventWhereInput = {
+    dateTime: { gte: new Date() },
+  };
+  const skip = (query.page - 1) * query.limit;
+
+  const [events, total] = await Promise.all([
+    prisma.event.findMany({
+      where,
+      orderBy: [{ dateTime: "asc" }, { createdAt: "asc" }],
+      skip,
+      take: query.limit,
+    }),
+    prisma.event.count({ where }),
+  ]);
+
+  return {
+    events: events.map(serializeEvent),
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
+    },
+  };
 }
 
 export function serializeEvent(event: Event): EventResponse {
