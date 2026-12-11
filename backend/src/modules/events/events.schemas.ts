@@ -1,0 +1,106 @@
+import { z } from "zod";
+import { Prisma } from "../../../generated/prisma/client.js";
+
+const MAX_DECIMAL_PRICE = new Prisma.Decimal("99999999.99");
+const DECIMAL_PRICE_PATTERN = /^\d+(?:\.\d{1,2})?$/;
+const IANA_TIMEZONE_PATTERN =
+  /^[A-Za-z_]+\/[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*$/;
+
+export function normalizeEventCode(eventCode: string): string {
+  return eventCode.trim().toUpperCase();
+}
+
+export function isValidIanaTimeZone(timeZone: string): boolean {
+  if (timeZone !== "UTC" && !IANA_TIMEZONE_PATTERN.test(timeZone)) {
+    return false;
+  }
+
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function parseDecimalPrice(value: unknown): Prisma.Decimal | null {
+  let rawText: string;
+
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || value < 0) {
+      return null;
+    }
+    rawText = String(value);
+  } else if (typeof value === "string") {
+    rawText = value.trim();
+  } else {
+    return null;
+  }
+
+  if (!DECIMAL_PRICE_PATTERN.test(rawText)) {
+    return null;
+  }
+
+  const decimal = new Prisma.Decimal(rawText);
+  if (decimal.isNegative() || decimal.greaterThan(MAX_DECIMAL_PRICE)) {
+    return null;
+  }
+
+  return decimal;
+}
+
+export const nonEmptyTextSchema = (fieldLabel: string, maxLength = 150) =>
+  z
+    .string({ error: `${fieldLabel} is required` })
+    .trim()
+    .min(1, `${fieldLabel} is required`)
+    .max(maxLength, `${fieldLabel} must not exceed ${maxLength} characters`);
+
+export const eventCodeSchema = nonEmptyTextSchema("eventCode", 64).transform(
+  normalizeEventCode
+);
+
+export const eventDateTimeSchema = z
+  .iso.datetime({
+    offset: true,
+    error: "dateTime must be a valid ISO-8601 timestamp with timezone offset",
+  })
+  .transform((value) => new Date(value));
+
+export const eventTimezoneSchema = z
+  .string({ error: "timezone must be a valid IANA timezone" })
+  .trim()
+  .refine(isValidIanaTimeZone, "Invalid IANA timezone");
+
+export const eventPriceSchema = z
+  .unknown()
+  .transform((value, ctx) => {
+    const parsed = parseDecimalPrice(value);
+    if (!parsed) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "ticketPrice must be a non-negative decimal with up to 2 decimal places",
+      });
+      return z.NEVER;
+    }
+    return parsed;
+  });
+
+export const eventCapacitySchema = z
+  .number({ error: "totalCapacity must be a positive integer" })
+  .int("totalCapacity must be an integer")
+  .positive("totalCapacity must be greater than 0");
+
+export const createEventSchema = z.object({
+  eventCode: eventCodeSchema,
+  name: nonEmptyTextSchema("name", 150),
+  venue: nonEmptyTextSchema("venue", 200),
+  category: nonEmptyTextSchema("category", 80),
+  dateTime: eventDateTimeSchema,
+  timezone: eventTimezoneSchema.default("Asia/Kolkata"),
+  ticketPrice: eventPriceSchema,
+  totalCapacity: eventCapacitySchema,
+});
+
+export type CreateEventInput = z.infer<typeof createEventSchema>;
