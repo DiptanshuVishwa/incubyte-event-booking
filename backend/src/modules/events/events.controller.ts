@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import {
+  addSeatsSchema,
   createEventSchema,
   eventIdParamSchema,
   listEventsQuerySchema,
@@ -7,6 +8,7 @@ import {
   updateEventSchema,
 } from "./events.schemas.js";
 import {
+  addEventSeats,
   createEvent,
   deleteEvent,
   listUpcomingEvents,
@@ -51,6 +53,17 @@ export async function updateEventHandler(
   const { id } = eventIdParamSchema.parse(req.params);
   const input = updateEventSchema.parse(req.body);
   const event = await updateEvent(id, input);
+
+  res.status(200).json({ event });
+}
+
+export async function addSeatsHandler(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const { id } = eventIdParamSchema.parse(req.params);
+  const { seats } = addSeatsSchema.parse(req.body);
+  const event = await addEventSeats(id, seats);
 
   res.status(200).json({ event });
 }

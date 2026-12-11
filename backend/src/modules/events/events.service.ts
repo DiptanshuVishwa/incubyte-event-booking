@@ -5,11 +5,12 @@ import {
   ValidationError,
 } from "../../lib/errors.js";
 import { getPrismaClient } from "../../lib/prisma.js";
-import type {
-  CreateEventInput,
-  ListEventsQuery,
-  SearchEventsQuery,
-  UpdateEventInput,
+import {
+  MAX_PG_INT,
+  type CreateEventInput,
+  type ListEventsQuery,
+  type SearchEventsQuery,
+  type UpdateEventInput,
 } from "./events.schemas.js";
 
 export interface EventResponse {
@@ -298,4 +299,42 @@ export async function deleteEvent(id: string): Promise<void> {
     }
     throw error;
   }
+}
+
+export async function addEventSeats(
+  id: string,
+  seats: number
+): Promise<EventResponse> {
+  const prisma = getPrismaClient();
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT "id" FROM "Event" WHERE "id" = ${id}::uuid FOR UPDATE
+    `;
+
+    const existing = await tx.event.findUnique({
+      where: { id },
+      select: { totalCapacity: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundError("Event not found");
+    }
+
+    if (seats > MAX_PG_INT - existing.totalCapacity) {
+      throw new ValidationError(
+        `Adding ${seats} seats would exceed maximum allowed capacity (${MAX_PG_INT})`
+      );
+    }
+
+    return tx.event.update({
+      where: { id },
+      data: {
+        totalCapacity: { increment: seats },
+        seatsAvailable: { increment: seats },
+      },
+    });
+  });
+
+  return serializeEvent(updated);
 }

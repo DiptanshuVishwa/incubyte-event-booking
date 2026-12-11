@@ -240,7 +240,18 @@ export const searchEventsQuerySchema = listEventsQuerySchema
     }
   });
 
+export const MAX_PG_INT = 2_147_483_647;
+
+export const addSeatsSchema = z.object({
+  seats: z
+    .number({ error: "seats must be a positive integer" })
+    .int("seats must be an integer")
+    .positive("seats must be greater than 0")
+    .max(MAX_PG_INT, `seats must not exceed ${MAX_PG_INT}`),
+});
+
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
+export type AddSeatsInput = z.infer<typeof addSeatsSchema>;
 export type ListEventsQuery = z.infer<typeof listEventsQuerySchema>;
 export type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;
