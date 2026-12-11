@@ -172,6 +172,12 @@ export async function updateEvent(
 
   return runWithUniqueEventCodeConflict(async () => {
     const updated = await prisma.$transaction(async (tx) => {
+      // Acquire a row-level lock before reading capacity/seats so concurrent
+      // booking and admin capacity-update transactions serialize cleanly.
+      await tx.$queryRaw`
+        SELECT "id" FROM "Event" WHERE "id" = ${id}::uuid FOR UPDATE
+      `;
+
       const existing = await tx.event.findUnique({ where: { id } });
       if (!existing) {
         throw new NotFoundError("Event not found");
