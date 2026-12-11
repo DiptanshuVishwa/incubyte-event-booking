@@ -1,4 +1,5 @@
 import { AlertCircle, Inbox, WifiOff } from "lucide-react";
+import LoadingSkeleton from "./LoadingSkeleton";
 
 export function EmptyState({ title, description }) {
   return (
@@ -47,3 +48,5 @@ export function OfflineState({ onRetry }) {
     </div>
   );
 }
+
+export { LoadingSkeleton };
