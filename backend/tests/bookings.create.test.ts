@@ -271,4 +271,47 @@ describe("POST /api/events/:id/book", () => {
     });
     expect(bookingCount).toBe(3);
   });
+
+  it("preserves exact seat accounting when admin capacity updates run concurrently with bookings", async () => {
+    const event = await createEventRecord({
+      eventCode: "BOOK-CAP-CONC",
+      ticketPrice: "100.00",
+      totalCapacity: 20,
+      seatsAvailable: 20,
+    });
+
+    const bookingRequests = Array.from({ length: 5 }, () =>
+      request(app)
+        .post(`/api/events/${event.id}/book`)
+        .set("Authorization", `Bearer ${userToken}`)
+        .send({ tickets: 2 })
+    );
+    const capacityUpdate = request(app)
+      .put(`/api/events/${event.id}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ totalCapacity: 30 });
+
+    const results = await Promise.all([capacityUpdate, ...bookingRequests]);
+    expect(results[0]!.status).toBe(200);
+    for (const bookingRes of results.slice(1)) {
+      expect(bookingRes.status).toBe(201);
+    }
+
+    const prisma = getPrismaClient();
+    const persistedEvent = await prisma.event.findUniqueOrThrow({
+      where: { id: event.id },
+    });
+    const bookingsAgg = await prisma.booking.aggregate({
+      where: { eventId: event.id, status: BookingStatus.CONFIRMED },
+      _sum: { tickets: true },
+    });
+
+    const confirmedTickets = bookingsAgg._sum.tickets ?? 0;
+    expect(confirmedTickets).toBe(10);
+    expect(persistedEvent.totalCapacity).toBe(30);
+    expect(persistedEvent.totalCapacity - persistedEvent.seatsAvailable).toBe(
+      confirmedTickets
+    );
+    expect(persistedEvent.seatsAvailable).toBe(20);
+  });
 });
