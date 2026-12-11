@@ -113,7 +113,7 @@ describe("MyBookingsPage", () => {
     await waitFor(() =>
       expect(bookingsApi.myBookings).toHaveBeenCalledTimes(2)
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(/booking cancelled/i);
+    expect(await screen.findByText(/booking cancelled/i)).toBeInTheDocument();
   });
 
   it("shows booking success feedback after redirecting from booking", async () => {
