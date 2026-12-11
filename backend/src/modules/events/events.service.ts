@@ -34,21 +34,22 @@ export interface EventListResult {
   pagination: PaginationMetadata;
 }
 
-export async function listUpcomingEvents(
-  query: ListEventsQuery
+async function findPaginatedUpcomingEvents(
+  additionalFilters: Prisma.EventWhereInput[],
+  pagination: ListEventsQuery
 ): Promise<EventListResult> {
   const prisma = getPrismaClient();
   const where: Prisma.EventWhereInput = {
-    dateTime: { gte: new Date() },
+    AND: [{ dateTime: { gte: new Date() } }, ...additionalFilters],
   };
-  const skip = (query.page - 1) * query.limit;
+  const skip = (pagination.page - 1) * pagination.limit;
 
   const [events, total] = await Promise.all([
     prisma.event.findMany({
       where,
       orderBy: [{ dateTime: "asc" }, { createdAt: "asc" }],
       skip,
-      take: query.limit,
+      take: pagination.limit,
     }),
     prisma.event.count({ where }),
   ]);
@@ -56,82 +57,67 @@ export async function listUpcomingEvents(
   return {
     events: events.map(serializeEvent),
     pagination: {
-      page: query.page,
-      limit: query.limit,
+      page: pagination.page,
+      limit: pagination.limit,
       total,
-      totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
+      totalPages: total === 0 ? 0 : Math.ceil(total / pagination.limit),
     },
   };
+}
+
+export async function listUpcomingEvents(
+  query: ListEventsQuery
+): Promise<EventListResult> {
+  return findPaginatedUpcomingEvents([], query);
 }
 
 export async function searchEvents(
   query: SearchEventsQuery
 ): Promise<EventListResult> {
-  const prisma = getPrismaClient();
-  const conditions: Prisma.EventWhereInput[] = [
-    { dateTime: { gte: new Date() } },
-  ];
+  const filters: Prisma.EventWhereInput[] = [];
 
   if (query.name) {
-    conditions.push({
+    filters.push({
       name: { contains: query.name, mode: "insensitive" },
     });
   }
   if (query.venue) {
-    conditions.push({
+    filters.push({
       venue: { contains: query.venue, mode: "insensitive" },
     });
   }
   if (query.category) {
-    conditions.push({
+    filters.push({
       category: { contains: query.category, mode: "insensitive" },
     });
   }
   if (query.dateFrom) {
-    conditions.push({
+    filters.push({
       dateTime: { gte: query.dateFrom.date },
     });
   }
   if (query.dateTo) {
-    conditions.push({
+    filters.push({
       dateTime: query.dateTo.exclusiveUpperBound
         ? { lt: query.dateTo.date }
         : { lte: query.dateTo.date },
     });
   }
   if (query.minPrice) {
-    conditions.push({
+    filters.push({
       ticketPrice: { gte: query.minPrice },
     });
   }
   if (query.maxPrice) {
-    conditions.push({
+    filters.push({
       ticketPrice: { lte: query.maxPrice },
     });
   }
 
-  const where: Prisma.EventWhereInput = { AND: conditions };
-  const skip = (query.page - 1) * query.limit;
-
-  const [events, total] = await Promise.all([
-    prisma.event.findMany({
-      where,
-      orderBy: [{ dateTime: "asc" }, { createdAt: "asc" }],
-      skip,
-      take: query.limit,
-    }),
-    prisma.event.count({ where }),
-  ]);
-
-  return {
-    events: events.map(serializeEvent),
-    pagination: {
-      page: query.page,
-      limit: query.limit,
-      total,
-      totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
-    },
-  };
+  return findPaginatedUpcomingEvents(filters, {
+    page: query.page,
+    limit: query.limit,
+  });
 }
 
 export function serializeEvent(event: Event): EventResponse {
